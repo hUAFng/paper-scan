@@ -1,0 +1,30 @@
+{
+  "version": "v0",
+  "target_width": 800,
+  "read_flag": "IMREAD_COLOR",
+  "gray_order": "BGR2GRAY",
+  "steps": [
+    "load_image",
+    "to_gray",
+    "resize_to_width",
+    "placeholder_result"
+  ],
+  "input_name": "1_shadow.jpg",
+  "input_path": "data\\raw\\1_shadow.jpg",
+  "input_shape": [
+    1440,
+    1080
+  ],
+  "input_channels": 3,
+  "origin_file": "origin.jpg",
+  "middle_shape": [
+    800,
+    600
+  ],
+  "result_shape": [
+    800,
+    600
+  ],
+  "proc_ms": 23.5,
+  "io_ms": 38.66
+}
