@@ -110,7 +110,6 @@ def pick_corners(img, n=4) -> list[tuple[int, int]]:
 
 
 def _parse_corners(text: str) -> list[tuple[int, int]]:
-    """把 --corners 的 "x,y;x,y;x,y;x,y" 解析成点列表（保留点击顺序）。"""
     pts = []
     for chunk in text.split(";"):
         chunk = chunk.strip()
