@@ -1,0 +1,114 @@
+
+import cv2
+import numpy as np
+from pathlib import Path
+
+def load_and_resize(path, width=800): 
+    if not path.exists():
+        raise FileNotFoundError(f"{path} does not exist")
+    buf = np.fromfile(path,dtype=np.uint8)
+    img = cv2.imdecode(buf,cv2.IMREAD_COLOR)
+
+    if img is None:
+        raise ValueError("File exists but cannot decode image")
+    if img.dtype != np.uint8:
+        img = img.astype(np.uint8)
+
+    if width <= 0:
+        raise ValueError(f"target_width must be positive, got {width}")
+    gray = cv2.cvtColor(img,cv2.COLOR_BGR2GRAY)
+    h,w = img.shape[:2]
+    long_edge = max(h,w)
+    if long_edge <= width:
+        return gray
+    scale = width / long_edge
+    new_w = max(1,round(w*scale))
+    new_h = max(1,round(h*scale))
+    return cv2.resize(gray,(new_w,new_h),interpolation=cv2.INTER_AREA)
+
+def _order_corners(pts):
+    p = np.asarray(pts,dtype=np.float32).reshape(4,2)
+    order = np.lexsort((p[:,0],p[:,1]))
+    top, bot = p[order[:2]], p[order[2:]]
+    top = top[np.argsort(top[:, 0], kind="stable")]
+    bot = bot[np.argsort(bot[:, 0], kind="stable")]
+    return np.stack([top[0], top[1], bot[1], bot[0]]).astype(np.float32)
+
+def _target_size(quad):
+    w = max(np.hypot(*(quad[1] - quad[0])), np.hypot(*(quad[2] - quad[3])))
+    h = max(np.hypot(*(quad[3] - quad[0])), np.hypot(*(quad[2] - quad[1])))
+    return max(round(float(w)), 1), max(round(float(h)), 1)
+
+def _pick_corners(img,n=4):
+    pts = []
+    base = cv2.cvtColor(img,cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
+    vis = base.copy()
+    win = "pick cprners"
+
+    def __redraw():
+        vis[:] = base
+        for i, (px, py) in enumerate(pts, 1):
+            cv2.circle(vis, (px, py), 6, (0, 0, 255), 2)
+            cv2.putText(vis, str(i), (px + 8, py - 8),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+
+    def __on_mouse(event, x, y, flags, param):
+        if event == cv2.EVENT_LBUTTONDOWN and len(pts) < n:
+            pts.append((x, y))
+            __redraw()
+        elif event == cv2.EVENT_RBUTTONDOWN and pts:
+            pts.pop()
+            __redraw()
+        
+    cv2.setMouseCallback(win, __on_mouse)
+    cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)
+    __redraw()
+    while True:
+        if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
+            break
+        cv2.imshow(win, vis)
+        k = cv2.waitKey(20) & 0xFF
+        if len(pts) >= n or k in (27, ord("q")):
+            break
+    cv2.destroyAllWindows()
+    return pts
+
+
+
+def warp(gray, quad,return_h=False):      # 调 m1_warp.warp_from_corners
+    if gray.ndim != 2 or gray.dtype != np.uint8:
+        raise ValueError(f"expect (H,W) uint8 gray, got shape={gray.shape} dtype={gray.dtype}")
+
+    src = _order_corners(quad)
+    w,h = _target_size(src)
+    dst = np.float32([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]])
+
+    H = cv2.getPerspectiveTransform(src,dst)
+    if H is None or not np.isfinite(H).all() or abs(float(np.linalg.det(H))) < 1e-12:
+        raise ValueError(f"degenerate quad: {src.tolist()}")
+
+    warped = cv2.warpPerspective(
+        gray,H,(w,h),
+        flags=cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=255
+    )
+    return (warped, H) if return_h else warped
+
+def enhance(gray):                       # P1 才填
+    return gray.copy()
+
+# 中值滤波
+def denoise(gray, k=5):   
+    if k<3 or k%2 == 0:
+        raise ValueError(f"median_denoise:k must be odd and >= 3, got {k}")
+    return cv2.medianBlur(gray,k)
+
+def run_pipeline(path, corners=None, width=800):
+    """corners 坐标属于 load_and_resize(path, width) 的输出坐标系。"""
+    gray = load_and_resize(path, width)
+    quad = _order_corners(corners) if corners else _pick_corners(gray)
+    gray = warp(gray, quad)
+    gray = enhance(gray)
+    gray = denoise(gray)
+    return gray
