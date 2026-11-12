@@ -74,7 +74,6 @@ def _pick_corners(img,n=4):
     return pts
 
 
-
 def warp(gray, quad,return_h=False):      # 调 m1_warp.warp_from_corners
     if gray.ndim != 2 or gray.dtype != np.uint8:
         raise ValueError(f"expect (H,W) uint8 gray, got shape={gray.shape} dtype={gray.dtype}")
@@ -95,8 +94,49 @@ def warp(gray, quad,return_h=False):      # 调 m1_warp.warp_from_corners
     )
     return (warped, H) if return_h else warped
 
-def enhance(gray):                       # P1 才填
-    return gray.copy()
+def _estimate_background(gray,radius=8):
+    bg = cv2.GaussianBlur(gray.astype(np.float32),(0,0),radius,
+                         borderType=cv2.BORDER_REFLECT)
+    return bg
+
+# 亮度重映射 = 灰度值/背景亮度*255
+def _relight_divide(gray,bg):
+    p = np.percentile(bg, 95)    # 选择95分位，保留光照层次
+    flat = np.clip(gray.astype(np.float32)/np.maximum(bg,1.0)*p,0,255)
+    return flat.astype(np.uint8)
+
+def _whiten(flat, q=80):
+    w = float(np.percentile(flat, q))
+    return np.clip(flat.astype(np.float32) / max(w, 1) * 255, 0, 255).astype(np.uint8)
+
+# 将中间层灰层的差异再次拉开 线性变换
+def _stretch_contrast(flat,low=0.5,high=99.5):
+    lo = np.percentile(flat,low)
+    hi = np.percentile(flat,high)
+    out = np.clip((flat.astype(np.float32)-lo)/max((hi-lo),1)*255,0,255)
+    return out.astype(np.uint8)
+
+def _to_bw(flat,radius=25,offset=25):
+    if flat.ndim != 2:
+        raise ValueError(f"expect (H,W) gray,got {flat.shape}")
+    g = np.clip(np.asarray(flat,dtype=np.float32),0,255)
+    bg = _estimate_background(g,radius)
+    return (((bg-g)>offset)*255).astype(np.uint8)
+
+def enhance(gray, mode="gray", radius=50):                    
+    if gray.ndim != 2:
+        raise ValueError(f"expect (H,W) gray, got {gray.shape}")
+    if mode not in ("gray", "bw"):
+        raise ValueError(f"mode must be gray|bw, got {mode}")
+
+    bg = _estimate_background(gray, radius)
+    flat = _relight_divide(gray, bg)         
+    flat = _whiten(flat)             #  纸推到白，uint8
+    flat = _stretch_contrast(flat)           
+
+    if mode == "bw":
+        return 255 - _to_bw(flat)            
+    return flat
 
 # 中值滤波
 def denoise(gray, k=5):   
