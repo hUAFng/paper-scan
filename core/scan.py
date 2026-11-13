@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 from pathlib import Path
 
+"""width 指的是缩放后的横边限度点"""
 def load_and_resize(path, width=800): 
     if not path.exists():
         raise FileNotFoundError(f"{path} does not exist")
@@ -26,6 +27,7 @@ def load_and_resize(path, width=800):
     new_h = max(1,round(h*scale))
     return cv2.resize(gray,(new_w,new_h),interpolation=cv2.INTER_AREA)
 
+# 顺时针排序四个点位
 def _order_corners(pts):
     p = np.asarray(pts,dtype=np.float32).reshape(4,2)
     order = np.lexsort((p[:,0],p[:,1]))
@@ -39,11 +41,18 @@ def _target_size(quad):
     h = max(np.hypot(*(quad[3] - quad[0])), np.hypot(*(quad[2] - quad[1])))
     return max(round(float(w)), 1), max(round(float(h)), 1)
 
+
+def _to_pixels(quad,w,h):
+    q = np.array(quad,dtype=np.float32).reshape(4,2)
+    if q.min() < 0.0 or q.max() > 1.0:
+        raise ValueError( f"corners must be normalized to [0,1], got min={q.min():.3f} max={q.max():.3f}")
+    return q*np.float32([w,h])
+
 def _pick_corners(img,n=4):
     pts = []
     base = cv2.cvtColor(img,cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
     vis = base.copy()
-    win = "pick cprners"
+    win = "pick corners"
 
     def __redraw():
         vis[:] = base
@@ -59,9 +68,8 @@ def _pick_corners(img,n=4):
         elif event == cv2.EVENT_RBUTTONDOWN and pts:
             pts.pop()
             __redraw()
-        
+    cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)        
     cv2.setMouseCallback(win, __on_mouse)
-    cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)
     __redraw()
     while True:
         if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
@@ -74,12 +82,19 @@ def _pick_corners(img,n=4):
     return pts
 
 
-def warp(gray, quad,return_h=False):      # 调 m1_warp.warp_from_corners
+# 输入的尺寸会改变，这里需要固定透视变换输出的尺寸，便于enhance处理
+def warp(gray, quad,out_long=None,return_h=False):    
+    """out_long:输出长边的像素长"""
     if gray.ndim != 2 or gray.dtype != np.uint8:
         raise ValueError(f"expect (H,W) uint8 gray, got shape={gray.shape} dtype={gray.dtype}")
 
     src = _order_corners(quad)
     w,h = _target_size(src)
+    if out_long is not None:
+        if out_long < 2:
+            raise ValueError(f"out_long must be >= 2, got {out_long}")
+        s = out_long / max(w,h)
+        w,h=max(round(w*s),1),max(round(h*s),1)
     dst = np.float32([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]])
 
     H = cv2.getPerspectiveTransform(src,dst)
@@ -93,6 +108,13 @@ def warp(gray, quad,return_h=False):      # 调 m1_warp.warp_from_corners
         borderValue=255
     )
     return (warped, H) if return_h else warped
+
+
+REF_LONG = 618 # sigma 标定基准：长边为 618 px 时 radius 就等于像素 sigma
+
+# radius 随尺寸换算
+def _sigma(gray,radius,ref_long=REF_LONG):
+    return radius* max(gray.shape[:2]) / ref_long
 
 def _estimate_background(gray,radius=8):
     bg = cv2.GaussianBlur(gray.astype(np.float32),(0,0),radius,
@@ -116,20 +138,20 @@ def _stretch_contrast(flat,low=0.5,high=99.5):
     out = np.clip((flat.astype(np.float32)-lo)/max((hi-lo),1)*255,0,255)
     return out.astype(np.uint8)
 
-def _to_bw(flat,radius=25,offset=25):
+def _to_bw(flat,radius=25,offset=25,ref_long=REF_LONG):
     if flat.ndim != 2:
         raise ValueError(f"expect (H,W) gray,got {flat.shape}")
     g = np.clip(np.asarray(flat,dtype=np.float32),0,255)
-    bg = _estimate_background(g,radius)
+    bg = _estimate_background(g,_sigma(g, radius, ref_long))
     return (((bg-g)>offset)*255).astype(np.uint8)
 
-def enhance(gray, mode="gray", radius=50):                    
+def enhance(gray, mode="gray", radius=50,ref_long=REF_LONG):                    
     if gray.ndim != 2:
         raise ValueError(f"expect (H,W) gray, got {gray.shape}")
     if mode not in ("gray", "bw"):
         raise ValueError(f"mode must be gray|bw, got {mode}")
 
-    bg = _estimate_background(gray, radius)
+    bg = _estimate_background(gray, _sigma(gray, radius, ref_long))
     flat = _relight_divide(gray, bg)         
     flat = _whiten(flat)             #  纸推到白，uint8
     flat = _stretch_contrast(flat)           
@@ -139,16 +161,22 @@ def enhance(gray, mode="gray", radius=50):
     return flat
 
 # 中值滤波
-def denoise(gray, k=5):   
-    if k<3 or k%2 == 0:
-        raise ValueError(f"median_denoise:k must be odd and >= 3, got {k}")
-    return cv2.medianBlur(gray,k)
+def denoise(gray, k=5, ref_long=REF_LONG):
+    _k = max(3, int(round(k * max(gray.shape[:2]) / float(ref_long))))
+    if _k % 2 == 0:
+        _k += 1
+    return cv2.medianBlur(gray, _k)
 
-def run_pipeline(path, corners=None, width=800):
-    """corners 坐标属于 load_and_resize(path, width) 的输出坐标系。"""
+def run_pipeline(path, corners=None, width=800,out_long=None):
     gray = load_and_resize(path, width)
-    quad = _order_corners(corners) if corners else _pick_corners(gray)
-    gray = warp(gray, quad)
+
+    if corners is not None:
+        quad = _to_pixels(corners,gray.shape[1],gray.shape[0])
+    else:
+        quad = _pick_corners(gray)
+    gray = warp(gray, quad,out_long)
     gray = enhance(gray)
     gray = denoise(gray)
     return gray
+
+
