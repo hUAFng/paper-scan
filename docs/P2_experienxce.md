@@ -66,8 +66,36 @@ P2 验收时发现：同一 corners、`out_long=None` 与 `1600`，把 1600 缩�
 4. **`_pick_corners` 曾整段崩**：`setMouseCallback` 写在 `namedWindow` 之前，报 `NULL window: 'pick cprners'`；窗口名还拼错了。已换序并改回 `"pick corners"`。
 5. **`load_and_resize` 只收 `Path`**。传 `str` 抛 `AttributeError: 'str' object has no attribute 'exists'`，应改成接受 `str | Path` 或显式 `TypeError`。
 6. **宽中位判据要重标**。P1 定的「`width_median` 必须 2.00」只在 σ=50 时成立；σ 随尺度变后 `1_shant` 与 `2_pair_shadow` 变 2.8。建议改为「纸-墨差 ≥90 且宽中位 ≤3.0」。
+7. **`run_pipeline` 忽略 `mode`**。`core/scan.py:197` 恒调 `enhance(gray)`（默认 `mode="gray"`），`bw` 分支只能单独调 `enhance(gray, mode="bw")`。M2 需要二值输出，得先把它透传出来。
 
 ## 五、产物
 
 `runs/p2/1_shant/`（本地证据，`.gitignore` 排除 png/json）：
 `native.png` `ol800.png` `ol1112.png` `ol1600.png` `ol2000.png` `01_sizes.png`（五档并排）`02_diff.png`（原生 vs 1600 缩回 + 差值热图）`03_crop2x.png`（局部 2 倍）`04_before_after.png`（增强前后）`p2_params.json`。
+
+## 六、验收标准与固定口径（2026-11-13 定）
+
+改完参数一律按同一口径报四个指标，`sharpness()` 已能直接给出 `lap_var`/`tenengrad`/`noise`/`paper`/`ink`。
+
+| 指标 | 判据 | 1_shant 实测 |
+|---|---|---|
+| tenengrad | ≥ 0.85 × 同参数不降噪基线 | 1600: 517400/545579 = **94.8%**；原生 1152: 452888/528143 = **85.8%** |
+| lap_var | ≥ 0.70 × 基线 | 1600: **87.6%**；原生: **72.6%** |
+| noise | ≤ 基线 + 1.0 灰阶 | 1600: 3.99 → **3.65**；原生: 3.94 → **3.08** |
+| 对比 | 纸面 p90 = 255 且 墨 p1 ≤ 0.5 × 纸面 | 纸 255、墨 p1 **66** ≤ 127.5，过 |
+
+基线（`warp+enhance`，不降噪）要一起留，否则百分比没有参照：
+长边 1152 → lap 2549 / ten 528143 / noise 3.94；长边 1600 → lap 2716 / ten 545579 / noise 3.99。
+
+口径（漏了会同一张图量出两个墨值）：
+- 纸面取 `p90`；墨取 `sharpness()["ink"]`，即 **p1**。`sharpness()` 内部先把图缩到长边 640 再算，所以这两个值是**归一化尺度上的灰阶**，跨尺寸可比，但不能和原生分辨率的绝对值混用（同一张 1_shant：原生尺度 p1=44，640 尺度 p1=66）。
+- 不要用 p3 当墨：手写页墨迹只占 2.8%~7%，p3 正好压在墨/纸边界上，跨四张 P1 图实测 75~127（1_shant 原生尺度 p2=89、p3=127），随内容密度漂移。
+- 不要用「低于块 p90−60 的像素均值」：它把抗锯齿边缘算进墨里，同一张图能量出 146 和 44。
+- 跨尺寸一致性：1600 缩回原生后 mean ≤ 2.0（实测 1.37）。
+- 交付尺寸固定 `scan.DELIVER_LONG = 1600`。理由不是更清晰，是可比较：`denoise(k=3)` 是固定像素窗口，在 1152 图上相对覆盖更大，tenengrad 掉 14%，1600 上只掉 5%——同一组参数换尺寸，「降噪的相对代价」就变了。
+
+`out_long=None` 的语义保持不变（不重采样，原生尺寸），只用于预览。交付统一走：
+
+```python
+img = scan.run_pipeline(path, corners=corners, out_long=scan.DELIVER_LONG)
+```

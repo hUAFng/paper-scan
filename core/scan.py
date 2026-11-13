@@ -110,6 +110,8 @@ def warp(gray, quad,out_long=None,return_h=False):
     return (warped, H) if return_h else warped
 
 
+DELIVER_LONG = 1600 # 交付图统一长边：跨图只有同尺寸才能逐像素比指标
+
 REF_LONG = 618 # sigma 标定基准：长边为 618 px 时 radius 就等于像素 sigma
 
 # radius 随尺寸换算
@@ -161,13 +163,35 @@ def enhance(gray, mode="gray", radius=50,ref_long=REF_LONG):
     return flat
 
 # 中值滤波
-def denoise(gray, k=5, ref_long=REF_LONG):
-    _k = max(3, int(round(k * max(gray.shape[:2]) / float(ref_long))))
-    if _k % 2 == 0:
-        _k += 1
-    return cv2.medianBlur(gray, _k)
+def denoise(gray, k=3):
+    if k < 3 or k % 2 == 0:
+        raise ValueError(f"denoise: k must be odd and >= 3, got {k}")
+    return cv2.medianBlur(gray, k)
 
-def run_pipeline(path, corners=None, width=800,out_long=None):
+def sharpness(gray, ref_long=640):
+    h, w = gray.shape[:2]
+    if max(h, w) != ref_long:
+        s = ref_long / max(h, w)
+        gray = cv2.resize(gray, (max(1, round(w * s)), max(1, round(h * s))),
+                          interpolation=cv2.INTER_AREA)
+    g = gray.astype(np.float32)
+    gx = cv2.Sobel(g, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(g, cv2.CV_32F, 0, 1, ksize=3)
+    mag = np.sqrt(gx * gx + gy * gy)
+    edge = mag > np.percentile(mag, 97)
+    r = gray.astype(np.int16) - cv2.medianBlur(gray, 3).astype(np.int16)
+    return {
+        "lap_var": float(cv2.Laplacian(g, cv2.CV_32F).var()),
+        "tenengrad": float((mag[edge] ** 2).mean()),
+        "noise": float(r[gray > np.percentile(gray, 70)].std()),
+        "paper": float(np.percentile(gray, 90)),
+        # 墨取 p1：手写页墨迹只占 2.8%~7%，p3 正好压在墨/纸边界上，跨图 75~131 随密度漂移
+        "ink": float(np.percentile(gray, 1)),
+    }
+
+def run_pipeline(path, corners=None, width=1440,out_long=None):
+    """corners 为归一化坐标 [0,1]；out_long 为输出长边，交付图统一传 DELIVER_LONG。
+    out_long=None 表示不重采样（原生尺寸），只用于预览。"""
     gray = load_and_resize(path, width)
 
     if corners is not None:
