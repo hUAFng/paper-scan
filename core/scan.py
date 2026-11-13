@@ -2,9 +2,21 @@
 import cv2
 import numpy as np
 from pathlib import Path
+import sys
+import time
+import argparse
+import hashlib
+import json
 
-"""width 指的是缩放后的横边限度点"""
-def load_and_resize(path, width=800): 
+try:                                  
+    from .const import DELIVER_LONG, COLOR_GAMMA, REF_LONG
+except ImportError:          
+    from const import DELIVER_LONG, COLOR_GAMMA, REF_LONG
+
+
+
+def load_and_resize(path, width=800, color=False):
+    """width 指的是缩放后的横边限度点"""
     if not path.exists():
         raise FileNotFoundError(f"{path} does not exist")
     buf = np.fromfile(path,dtype=np.uint8)
@@ -14,18 +26,18 @@ def load_and_resize(path, width=800):
         raise ValueError("File exists but cannot decode image")
     if img.dtype != np.uint8:
         img = img.astype(np.uint8)
-
     if width <= 0:
-        raise ValueError(f"target_width must be positive, got {width}")
-    gray = cv2.cvtColor(img,cv2.COLOR_BGR2GRAY)
+        raise ValueError(f"width must be positive, got {width}")
+
+    if not color:
+        img = cv2.cvtColor(img,cv2.COLOR_BGR2GRAY)
     h,w = img.shape[:2]
     long_edge = max(h,w)
     if long_edge <= width:
-        return gray
+        return img
     scale = width / long_edge
-    new_w = max(1,round(w*scale))
-    new_h = max(1,round(h*scale))
-    return cv2.resize(gray,(new_w,new_h),interpolation=cv2.INTER_AREA)
+    return cv2.resize(img,(max(1,round(w*scale)),max(1,round(h*scale))),interpolation=cv2.INTER_AREA)
+
 
 # 顺时针排序四个点位
 def _order_corners(pts):
@@ -42,13 +54,13 @@ def _target_size(quad):
     return max(round(float(w)), 1), max(round(float(h)), 1)
 
 
-def _to_pixels(quad,w,h):
+def _to_pixels(quad, w, h):
     q = np.array(quad,dtype=np.float32).reshape(4,2)
     if q.min() < 0.0 or q.max() > 1.0:
         raise ValueError( f"corners must be normalized to [0,1], got min={q.min():.3f} max={q.max():.3f}")
     return q*np.float32([w,h])
 
-def _pick_corners(img,n=4):
+def _pick_corners(img, n=4):
     pts = []
     base = cv2.cvtColor(img,cv2.COLOR_GRAY2BGR) if img.ndim == 2 else img.copy()
     vis = base.copy()
@@ -68,7 +80,7 @@ def _pick_corners(img,n=4):
         elif event == cv2.EVENT_RBUTTONDOWN and pts:
             pts.pop()
             __redraw()
-    cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)        
+    cv2.namedWindow(win, cv2.WINDOW_AUTOSIZE)
     cv2.setMouseCallback(win, __on_mouse)
     __redraw()
     while True:
@@ -83,10 +95,12 @@ def _pick_corners(img,n=4):
 
 
 # 输入的尺寸会改变，这里需要固定透视变换输出的尺寸，便于enhance处理
-def warp(gray, quad,out_long=None,return_h=False):    
+def warp(gray, quad, out_long=None, return_h=False):
     """out_long:输出长边的像素长"""
-    if gray.ndim != 2 or gray.dtype != np.uint8:
-        raise ValueError(f"expect (H,W) uint8 gray, got shape={gray.shape} dtype={gray.dtype}")
+    if gray.ndim not in (2, 3) or gray.dtype != np.uint8:
+        raise ValueError(f"expect (H,W) or (H,W,3) uint8, got shape={gray.shape} dtype={gray.dtype}")
+    if gray.ndim == 3 and gray.shape[2] != 3:
+        raise ValueError(f"expect 3 channels, got shape={gray.shape}")
 
     src = _order_corners(quad)
     w,h = _target_size(src)
@@ -110,21 +124,19 @@ def warp(gray, quad,out_long=None,return_h=False):
     return (warped, H) if return_h else warped
 
 
-DELIVER_LONG = 1600 # 交付图统一长边：跨图只有同尺寸才能逐像素比指标
 
-REF_LONG = 618 # sigma 标定基准：长边为 618 px 时 radius 就等于像素 sigma
 
 # radius 随尺寸换算
-def _sigma(gray,radius,ref_long=REF_LONG):
+def _sigma(gray, radius, ref_long=REF_LONG):
     return radius* max(gray.shape[:2]) / ref_long
 
-def _estimate_background(gray,radius=8):
+def _estimate_background(gray, radius=8):
     bg = cv2.GaussianBlur(gray.astype(np.float32),(0,0),radius,
                          borderType=cv2.BORDER_REFLECT)
     return bg
 
 # 亮度重映射 = 灰度值/背景亮度*255
-def _relight_divide(gray,bg):
+def _relight_divide(gray, bg):
     p = np.percentile(bg, 95)    # 选择95分位，保留光照层次
     flat = np.clip(gray.astype(np.float32)/np.maximum(bg,1.0)*p,0,255)
     return flat.astype(np.uint8)
@@ -134,33 +146,46 @@ def _whiten(flat, q=80):
     return np.clip(flat.astype(np.float32) / max(w, 1) * 255, 0, 255).astype(np.uint8)
 
 # 将中间层灰层的差异再次拉开 线性变换
-def _stretch_contrast(flat,low=0.5,high=99.5):
+def _stretch_contrast(flat, low=0.5, high=99.5):
     lo = np.percentile(flat,low)
     hi = np.percentile(flat,high)
     out = np.clip((flat.astype(np.float32)-lo)/max((hi-lo),1)*255,0,255)
     return out.astype(np.uint8)
 
-def _to_bw(flat,radius=25,offset=25,ref_long=REF_LONG):
+def _to_bw(flat, radius=25, offset=25, ref_long=REF_LONG):
     if flat.ndim != 2:
         raise ValueError(f"expect (H,W) gray,got {flat.shape}")
     g = np.clip(np.asarray(flat,dtype=np.float32),0,255)
     bg = _estimate_background(g,_sigma(g, radius, ref_long))
     return (((bg-g)>offset)*255).astype(np.uint8)
 
-def enhance(gray, mode="gray", radius=50,ref_long=REF_LONG):                    
+
+# 增强对比度（灰图）
+def enhance(gray, mode="gray", radius=50, ref_long=REF_LONG):
     if gray.ndim != 2:
         raise ValueError(f"expect (H,W) gray, got {gray.shape}")
     if mode not in ("gray", "bw"):
         raise ValueError(f"mode must be gray|bw, got {mode}")
 
     bg = _estimate_background(gray, _sigma(gray, radius, ref_long))
-    flat = _relight_divide(gray, bg)         
+    flat = _relight_divide(gray, bg)
     flat = _whiten(flat)             #  纸推到白，uint8
-    flat = _stretch_contrast(flat)           
+    flat = _stretch_contrast(flat)
 
     if mode == "bw":
-        return 255 - _to_bw(flat)            
+        return 255 - _to_bw(flat)
     return flat
+
+# 增强三通道图片的对比度（彩图）
+def enhance_color(bgr, radius=50, gamma=COLOR_GAMMA, ref_long=REF_LONG):
+    if bgr.ndim != 3 or bgr.shape[2] != 3:
+        raise ValueError(f"expect (H,W,3) bgr, got {bgr.shape}")
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    bg = _estimate_background(gray, _sigma(gray, radius, ref_long))
+    f = bgr.astype(np.float32) / np.maximum(bg, 1.0)[..., None]
+    w = f * (255.0 / max(float(np.percentile(f.mean(axis=2), 80)), 1e-6))
+    w = 255.0 * np.power(np.clip(w, 0, 255) / 255.0, gamma)     # ← 新增这一步
+    return np.clip(w, 0, 255).astype(np.uint8)
 
 # 中值滤波
 def denoise(gray, k=3):
@@ -168,6 +193,7 @@ def denoise(gray, k=3):
         raise ValueError(f"denoise: k must be odd and >= 3, got {k}")
     return cv2.medianBlur(gray, k)
 
+# 计算清晰度
 def sharpness(gray, ref_long=640):
     h, w = gray.shape[:2]
     if max(h, w) != ref_long:
@@ -189,18 +215,73 @@ def sharpness(gray, ref_long=640):
         "ink": float(np.percentile(gray, 1)),
     }
 
-def run_pipeline(path, corners=None, width=1440,out_long=None):
+def run_pipeline(path, corners=None, width=1440, out_long=None, mode='gray', k=3, gamma=COLOR_GAMMA):
     """corners 为归一化坐标 [0,1]；out_long 为输出长边，交付图统一传 DELIVER_LONG。
     out_long=None 表示不重采样（原生尺寸），只用于预览。"""
-    gray = load_and_resize(path, width)
+    img = load_and_resize(path, width,color=(mode=="color"))
 
     if corners is not None:
-        quad = _to_pixels(corners,gray.shape[1],gray.shape[0])
+        quad = _to_pixels(corners,img.shape[1],img.shape[0])
     else:
-        quad = _pick_corners(gray)
-    gray = warp(gray, quad,out_long)
-    gray = enhance(gray)
-    gray = denoise(gray)
-    return gray
+        quad = _pick_corners(img)
+    img = warp(img, quad,out_long)
 
+    if mode == 'color':
+        if k != 3:
+            print("note: color 档不使用 --k，已忽略", file=sys.stderr)
+        return enhance_color(img,gamma=gamma)
+    else:
+        return denoise(enhance(img, mode=mode), k)
 
+def main(argv=None):
+
+    ap = argparse.ArgumentParser(description="scan image")
+    ap.add_argument("image", type=Path)
+    ap.add_argument("--width", type=int, default=1440)
+    ap.add_argument("--out-long", type=int, default=DELIVER_LONG, dest="out_long")
+    ap.add_argument("--mode", default="gray", choices=("gray", "bw", "color"))
+    ap.add_argument("--k", type=int, default=3)
+    ap.add_argument("--gamma",type=float,default=COLOR_GAMMA)
+    ap.add_argument("--corners", default=None, help="四角归一化坐标 JSON;缺省则弹窗手点")
+    args = ap.parse_args(argv)
+
+    if args.corners:
+        p = Path(args.corners)
+        try:
+            corners = json.loads(p.read_text(encoding="utf-8") if p.exists() else args.corners)
+        except json.JSONDecodeError as e:
+            raise SystemExit(f"--corners 既不是存在的文件也不是合法 JSON: {e}")
+        if np.asarray(corners, dtype=np.float32).shape != (4, 2):
+            raise SystemExit(f"--corners 需要 4 个 [x,y]，收到 {np.asarray(corners).shape}")
+
+    t0 = time.perf_counter()
+    img = run_pipeline(args.image,corners=corners,width=args.width,
+                       out_long=args.out_long,mode=args.mode,k=args.k,gamma=args.gamma)
+    proc_ms = (time.perf_counter()-t0)*1000
+
+    tag = args.mode if args.mode == "color" else f"{args.mode}_k{args.k}"
+    out_dir = Path("runs") / tag / args.image.stem
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dst = out_dir / "result.png"
+    cv2.imencode(".png", img)[1].tofile(str(dst))
+
+    md5 = hashlib.md5(img.tobytes()).hexdigest()[:12]
+    meta = {
+        "input": str(Path(args.image).resolve()),
+        "corners": corners, "width": args.width, "out_long": args.out_long,
+        "mode": args.mode, "k": args.k if args.mode != "color" else None,
+        "shape": list(img.shape), "md5": md5, "proc_ms": round(proc_ms, 1),
+        "gamma": args.gamma if args.mode == "color" else None,
+    }
+    if args.mode == "color":
+        meta["sharpness"] = sharpness(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
+    elif args.mode != "bw":
+        meta["sharpness"] = sharpness(img)
+    else:                                # 二值图上 lap/ten 无意义，改记墨占比
+        meta["ink_ratio"] = round(float((img == 0).mean()), 6)
+    (out_dir / "params.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+    print(f"{dst}  {img.shape}  md5={md5}  {proc_ms:.0f} ms")
+
+if __name__ == "__main__":
+    sys.exit(main())
