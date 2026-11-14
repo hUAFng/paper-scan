@@ -5,5 +5,5 @@
 *.json
 *.pptx
 *.txt
-
+!core/eval/truth_corners.json
 __pycache__/
