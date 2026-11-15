@@ -8,12 +8,12 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-
-try:                                          
-    from core import scan
-except ImportError:                        
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from core import scan
+try:                                
+    from .const import P3_SCALE, EDGE_BLUR, EDGE_P99
+    from . import scan
+except ImportError:                  
+    from const import P3_SCALE, EDGE_BLUR, EDGE_P99
+    import scan
 
 ROOT = Path(__file__).resolve().parent
 TRUTH_PATH = ROOT / "eval" / "truth_corners.json"
@@ -263,13 +263,26 @@ def detect_quad(gray):
 
     approx = cv2.approxPolyDP(cnt, 0.02 * cv2.arcLength(cnt, True), True)
     if len(approx) != 4:
-        # 四条边认不全就拒识。透视下纸是梯形，minAreaRect 永远对不上，
-        # 而且它会交出一个"看起来像结果"的四边形，比 None 危险得多。
         return None
     pts = approx.reshape(4, 2)
-
     quad = scan._order_corners(np.asarray(pts, np.float32)) / np.array([iw, ih], np.float32)
     return np.clip(quad, 0.0, 1.0).astype(np.float32)
+
+
+# 计算边缘强度图（梯度），值无上限
+def _sobel_mag(ch):
+    ch = cv2.GaussianBlur(ch.astype(np.float32),(EDGE_BLUR, EDGE_BLUR),0)
+    return cv2.magnitude(cv2.Sobel(ch, cv2.CV_32F, 1, 0, 3),
+                         cv2.Sobel(ch, cv2.CV_32F, 0, 1, 3))
+
+def edge_maps(bgr):
+    gray = _sobel_mag(cv2.cvtColor(bgr,cv2.COLOR_BGR2GRAY))
+    lab = cv2.cvtColor(bgr.astype(np.float32)/255.0,cv2.COLOR_BGR2LAB)
+    a,b = lab[...,1],lab[...,2]
+    m_chroma = np.maximum(_sobel_mag(b), _sobel_mag(cv2.magnitude(a, b)))
+    g = gray / max(np.percentile(gray, EDGE_P99), 1e-6)
+    c = m_chroma / max(np.percentile(m_chroma, EDGE_P99), 1e-6)
+    return {"gray": g, "chroma": c, "comb": np.maximum(g, c)}
 
 
 if __name__ == "__main__":
