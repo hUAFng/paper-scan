@@ -245,6 +245,7 @@ def main(argv=None):
     ap.add_argument("--corners", default=None, help="四角归一化坐标 JSON;缺省则弹窗手点")
     args = ap.parse_args(argv)
 
+    corners = None
     if args.corners:
         p = Path(args.corners)
         try:

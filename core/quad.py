@@ -8,11 +8,13 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-try:                                
-    from .const import P3_SCALE, EDGE_BLUR, EDGE_P99
+try:
+    from .const import P3_SCALE, EDGE_BLUR, EDGE_P99, EDGE_BIN, HOUGH_THR, \
+        SEG_MIN_LEN, SEG_MAX_GAP, CLUSTER_D_THETA, CLUSTER_D_RHO
     from . import scan
-except ImportError:                  
-    from const import P3_SCALE, EDGE_BLUR, EDGE_P99
+except ImportError:
+    from const import P3_SCALE, EDGE_BLUR, EDGE_P99, EDGE_BIN, HOUGH_THR, \
+        SEG_MIN_LEN, SEG_MAX_GAP, CLUSTER_D_THETA, CLUSTER_D_RHO
     import scan
 
 ROOT = Path(__file__).resolve().parent
@@ -284,6 +286,92 @@ def edge_maps(bgr):
     c = m_chroma / max(np.percentile(m_chroma, EDGE_P99), 1e-6)
     return {"gray": g, "chroma": c, "comb": np.maximum(g, c)}
 
+# 返回某一线段的方向角、位置、长度
+def _segment_to_line(x1,y1,x2,y2):
+    d = np.array([x2-x1,y2-y1],np.float64)
+    length = float(np.linalg.norm(d))
+    if length <= 1e-6:
+        return None
+    d /= length
+    normal = np.array([-d[1],d[0]])
+    theta = float(np.arctan2(normal[1],normal[0])) % np.pi
+
+    # 原点沿法线方向到这条直线的距离，带符号，负数表示直线在法线反侧
+    rho = float(normal @ np.array([x1,y1],np.float64))
+    if rho < 0:
+        rho,theta = -rho,(theta+np.pi)%np.pi
+    return theta,rho,length
+
+def _diff_gap(a,b):
+    diff = abs(a-b)%np.pi
+    return min(diff,np.pi-diff)
+
+def _strength(comb,ends,samples=64):
+    x1,y1,x2,y2 = ends
+    h,w = comb.shape[:2]
+    t = np.linspace(0,1,samples)
+    xs = np.clip(np.round(x1+(x2-x1)*t),0,w-1).astype(np.int32)
+    ys = np.clip(np.round(y1+(y2-y1)*t),0,h-1).astype(np.int32)
+    return float(comb[ys,xs].mean())
+
+def line_segments(comb, bin_thr=EDGE_BIN, min_len_ratio=SEG_MIN_LEN,
+                  max_gap_ratio=SEG_MAX_GAP, hough_thr=HOUGH_THR):
+    """边图 → 原始线段清单（未聚簇）。短边定长度门限，别用长边。"""
+    h, w = comb.shape[:2]
+    short = min(h, w)
+    binary = (comb > bin_thr).astype(np.uint8) * 255
+    segs = cv2.HoughLinesP(binary, 1, np.pi / 360, hough_thr,
+                           minLineLength=int(short * min_len_ratio),
+                           maxLineGap=int(short * max_gap_ratio))
+    out = []
+    if segs is None:
+        return out
+    for x1, y1, x2, y2 in segs.reshape(-1, 4).astype(np.float64):
+        got = _segment_to_line(x1, y1, x2, y2)
+        if got is None:
+            continue
+        theta, rho, length = got
+        ends = (float(x1), float(y1), float(x2), float(y2))
+        out.append({"theta": theta, "rho": rho, "len": length,
+                    "strength": _strength(comb, ends), "ends": ends})
+    return out
+
+
+def stack_candidates(segs, d_theta=CLUSTER_D_THETA, d_rho=CLUSTER_D_RHO):
+    """把同一条纸边被切碎的段并成一簇，按 len × strength 降序返回。"""
+    tol_theta = np.radians(d_theta)
+    ordered = sorted(segs, key=lambda s: -s["len"] * s["strength"])
+    clusters = []
+    for s in ordered:
+        for c in clusters:
+            if _diff_gap(s["theta"], c["theta"]) > tol_theta:
+                continue
+            if abs(s["rho"] - c["rho"]) > d_rho:
+                continue
+            w_new = s["len"] * s["strength"]
+            w_old = c["weight"]
+            theta = s["theta"]
+            if abs(theta - c["theta"]) > np.pi / 2:      # 跨 0/π 边界，先搬同一侧再平均
+                theta += -np.pi if theta > c["theta"] else np.pi
+            c["theta"] = ((c["theta"] * w_old + theta * w_new) / (w_old + w_new)) % np.pi
+            c["rho"] = (c["rho"] * w_old + s["rho"] * w_new) / (w_old + w_new)
+            c["weight"] = w_old + w_new
+            c["n"] += 1
+            if s["len"] > c["len"]:
+                c["len"] = s["len"]
+                c["ends"] = s["ends"]
+            break
+        else:
+            clusters.append({**s, "weight": s["len"] * s["strength"], "n": 1})
+    for c in clusters:
+        c.pop("weight", None)
+    clusters.sort(key=lambda c: -c["len"] * c["strength"])
+    return clusters
+
+
+def line_candidates(bgr, **kw):
+    """P3.1b 入口：彩色照片 → 直线候选清单。不挑边、不求交、不判纸在哪。"""
+    return stack_candidates(line_segments(edge_maps(bgr)["comb"], **kw))
 
 if __name__ == "__main__":
     sys.exit(main())
