@@ -33,32 +33,36 @@
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | **P0 拆纯函数** | 三步处理逻辑抽成 `ndarray in → ndarray out`，不读不存 | 完成 |
-| **P1 增强** | `enhance(gray, mode)`，`gray` / `bw` / `color` 三档 | 完成两档，`color` 欠 |
+| **P1 增强** | `enhance(gray, mode)`，`gray` / `bw` / `color` 三档 | 完成（`color` 在 `f858f22` 补齐） |
 | **P2 统一尺寸** | `out_long` 决定输出尺寸，corners 与 `width` 解耦；σ/k 尺度无关 | 完成 |
-| **P2 收尾（欠账）** | ① `mode` 透传 ② `color` 档 ③ CLI + `params.json` | **待做** |
-| **P3 自动找边** | Canny + 轮廓筛选，失败回退手点 | 未做（可选） |
+| **P2 收尾（欠账）** | ① `mode` 透传 ② `color` 档 ③ CLI + `params.json` | 完成（`f858f22`） |
+| **P3 自动找边** | 边图（灰度+色度）→ HoughLinesP 分段 → θ/ρ 聚簇 → 跨族求交 → 边覆盖度打分与拒识；失败显式 `exit 3`，不静默退回手点 | 完成（`2e62613`，1_grid 按素材限制拒识） |
 
 顺序：P0 → P1 → P2 → **收尾** → P3。收尾不是新阶段，是把 P1/P2 自己承诺过、但没兑现的三件事补上；它之所以排在 P3 前，是因为 **P3 的"失败回退手点"必须有一个入口才谈得上回退**。
 
-### 收尾三件事（具体范围）
+### 收尾三件事（历史规格，已在 `f858f22` 全部完成）
 
-1. **`mode` 透传**：`run_pipeline` 加 `mode="gray"` 形参并传给 `enhance`。当前 `core/scan.py:196` 恒调 `enhance(gray)`，`bw` 分支走不到。
-   - 附带决定：`bw` 之后不应再 `medianBlur`（二值图上中值会把 1px 窄笔画削断），二值路径的降噪应放在 `enhance` 之前或直接跳过。
+1. **`mode` 透传**：`run_pipeline` 加 `mode="gray"` 形参并传给 `enhance`。
+   - 附带决定（实测被推翻）：曾担心「`bw` 之后中值会把 1px 窄笔画削断」，实测后置 `k=3` 砍掉 445 个孤立点、墨占比只掉 1%、笔画宽度中位不变，所以**保留 `enhance → denoise` 顺序**，不做前置降噪。
 2. **`color` 档**：新增 `enhance_color(bgr, ...)`。光照估计复用灰度的 `bg`（同一束光对所有通道相同），逐通道做 `divide`，再纠白与限幅，避免色偏。
-   - 验收：纸面 R≈G≈B 且接近 255；色度通道标准差在增强前后保持（不引入色彩噪声）。
-3. **CLI + `params.json`**：`core/scan.py` 加 `if __name__ == "__main__"`，参数 `--corners {auto|pick|<json>} --width --out-long --mode --k`，输出 `runs/<ver>/<stem>/result.png` 与 `params.json`（corners、width、out_long、mode、k、md5、proc_ms）。
+   - 验收（原写法两条后来被实测否掉）：~~纸面 R≈G≈B~~ —— 素材纸本身微偏蓝（`b=-1.7`），等值不成立；~~色度 std 前后比 ≤1.1~~ —— 除光照本就放大色度对比（0.8→1.3）。**改用**：逐像素三通道比值不变（色相不偏）+ 几何框对不对（彩色档比灰度档更能暴露框越界）。
+3. **CLI + `params.json`**：`core/scan.py` 加 `if __name__ == "__main__"`，参数 `--corners <json> | --auto | 弹窗手点 --width --out-long --mode --k --gamma`，输出 `runs/<mode>_k<k>/<stem>/result.png` 与 `params.json`（input、corners、width、out_long、mode、k、gamma、shape、md5、proc_ms、source、detect）。
+   - `--corners` 与 `--auto` 互斥（`exit 2`）；`--auto` 找边失败 `exit 3` 且不落盘。
 
 ## 4. 完成判据
 
 | # | 判据 | 现状 |
 |---|---|---|
-| 1 | `py core/scan.py data/raw/xxx.jpg ...` 一条命令出「校正 + 提亮 + 干净」的可读图像 | **未达成**（无 CLI） |
+| 1 | `py core/scan.py data/raw/xxx.jpg ...` 一条命令出「校正 + 提亮 + 干净」的可读图像 | 达成（`py -m core.scan data/raw/1_shant.jpg`） |
 | 2 | 输出尺寸正确（长边 = `out_long`） | 达成（`DELIVER_LONG=1600`，跨尺寸 mean 1.37） |
-| 3 | 色彩三档正确（`gray`/`bw`/`color`） | **未达成**（无 `color`，`bw` 不可达） |
-| 4 | 参数落 `params.json` | **未达成** |
+| 3 | 色彩三档正确（`gray`/`bw`/`color`） | 达成（color 加 `COLOR_GAMMA=1.6`，四档 md5 冻结） |
+| 4 | 参数落 `params.json` | 达成（input/corners/width/out_long/mode/k/gamma/shape/md5/proc_ms/source/detect） |
 | 5 | 同参数重跑同 md5 | 达成 |
+| 6 | 自动找边：四张纸面图 3 张成功、1 张显式拒识，且拒识不产出图 | 达成（P3，误差最大 1.83% 长边） |
 
-判据 1/3/4 即上面"收尾三件事"，做完这一节才算过。
+判据 1/3/4 即上面"收尾三件事"，已在 `f858f22` 补齐；判据 6 见 `docs/P3_GUIDE.md` §8。
+
+**`params.json` 的 `corners` 记"真正用掉的角点"**：`--auto` 时 `corners` 入参是 `None`，早期版本会写成 `null`，交付图就再也复现不出来。现在 `--auto` 也写全精度角点，喂回 `--corners` 得同一 md5。
 
 ## 5. 验收口径
 
