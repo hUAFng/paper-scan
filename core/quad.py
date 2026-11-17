@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import itertools
 import json
 import sys
 from pathlib import Path
@@ -11,12 +12,14 @@ import numpy as np
 try:
     from .const import P3_SCALE, EDGE_BLUR, EDGE_P99, EDGE_BIN, HOUGH_THR, \
         SEG_MIN_LEN, SEG_MAX_GAP, CLUSTER_D_THETA, CLUSTER_D_RHO, \
-        MIN_CROSS_ANGLE, CAND_MARGIN
+        MIN_CROSS_ANGLE, CAND_MARGIN, PAGE_AREA_MIN, PAGE_AREA_MAX, \
+        PAGE_ANGLE_MIN, PAGE_ANGLE_MAX, SIDE_TOL_DEG, SIDE_TOL_RHO, SIDE_COV_MIN
     from . import scan
 except ImportError:
     from const import P3_SCALE, EDGE_BLUR, EDGE_P99, EDGE_BIN, HOUGH_THR, \
         SEG_MIN_LEN, SEG_MAX_GAP, CLUSTER_D_THETA, CLUSTER_D_RHO, \
-        MIN_CROSS_ANGLE, CAND_MARGIN
+        MIN_CROSS_ANGLE, CAND_MARGIN, PAGE_AREA_MIN, PAGE_AREA_MAX, \
+        PAGE_ANGLE_MIN, PAGE_ANGLE_MAX, SIDE_TOL_DEG, SIDE_TOL_RHO, SIDE_COV_MIN
     import scan
 
 ROOT = Path(__file__).resolve().parent
@@ -417,6 +420,117 @@ def quad_candidates(bgr, min_angle=MIN_CROSS_ANGLE,
     return {"clusters": len(clusters),
             "candidates": cands,
             "status": "ok" if len(cands) >= 4 else "insufficient"}
+
+
+def _side_coverage(quad_pts, segs, tol_deg=SIDE_TOL_DEG, tol_rho=SIDE_TOL_RHO):
+    """四条边各自被共线线段覆盖的比例，返回 (cov_min, cov_avg)。
+
+    坑：只把线段两个端点标 True 是错的，覆盖率永远是 ~0.01 这种假低值；
+    必须把该线段在边方向上的投影区间 t1..t2 整段标 True。
+    """
+    per = []
+    for k in range(4):
+        a, b = quad_pts[k], quad_pts[(k + 1) % 4]
+        L = float(np.linalg.norm(b - a))
+        if L < 1e-6:
+            per.append(0.0)
+            continue
+        u = (b - a) / L
+        th_t, rho_t, _ = _segment_to_line(*(a.tolist() + b.tolist()))
+        cov = np.zeros(int(L) + 2, bool)
+        for s in segs:
+            if np.degrees(_diff_gap(s["theta"], th_t)) > tol_deg:
+                continue
+            if abs(abs(s["rho"]) - abs(rho_t)) > tol_rho:
+                continue
+            x1, y1, x2, y2 = s["ends"]
+            t1 = float((np.array([x1, y1]) - a) @ u)
+            t2 = float((np.array([x2, y2]) - a) @ u)
+            lo, hi = max(min(t1, t2), 0.0), min(max(t1, t2), L)
+            if hi > lo:
+                cov[int(np.floor(lo)):int(np.ceil(hi)) + 1] = True
+        per.append(float(cov.mean()))
+    return min(per), sum(per) / 4
+
+
+def _score_quad(quad_pts, segs, shape, reasons=None):
+    """硬门筛选一个候选四边形：面积 / 凸性 / 内角 / 边覆盖。
+
+    任一门不过返回 None；传 reasons 列表可收集可读原因（调试用）。
+    """
+    h, w = shape[:2]
+    q = np.asarray(quad_pts, np.float32).reshape(4, 2)
+    qi = q.astype(np.int32)
+
+    area = abs(float(cv2.contourArea(qi))) / float(h * w)
+    if not (PAGE_AREA_MIN <= area <= PAGE_AREA_MAX):
+        if reasons is not None:
+            reasons.append(f"area={area:.3f} not in [{PAGE_AREA_MIN}, {PAGE_AREA_MAX}]")
+        return None
+
+    if not cv2.isContourConvex(qi):
+        if reasons is not None:
+            reasons.append("not convex")
+        return None
+
+    angles = []
+    for k in range(4):
+        cur = q[k]
+        va = q[(k - 1) % 4] - cur
+        vb = q[(k + 1) % 4] - cur
+        denom = float(np.linalg.norm(va) * np.linalg.norm(vb))
+        if denom < 1e-6:
+            if reasons is not None:
+                reasons.append(f"degenerate vertex {k}")
+            return None
+        cosang = float(np.clip(float(va @ vb) / denom, -1.0, 1.0))
+        angles.append(float(np.degrees(np.arccos(cosang))))
+    angle_min, angle_max = min(angles), max(angles)
+    if angle_min < PAGE_ANGLE_MIN or angle_max > PAGE_ANGLE_MAX:
+        if reasons is not None:
+            reasons.append(f"angle=[{angle_min:.1f}, {angle_max:.1f}] not in "
+                           f"[{PAGE_ANGLE_MIN}, {PAGE_ANGLE_MAX}]")
+        return None
+
+    cov_min, cov_avg = _side_coverage(q, segs)
+    if cov_min < SIDE_COV_MIN:
+        if reasons is not None:
+            reasons.append(f"cov_min={cov_min:.3f} < {SIDE_COV_MIN}")
+        return None
+
+    return {"area": area, "angle_min": angle_min, "angle_max": angle_max,
+            "cov_min": cov_min, "cov_avg": cov_avg, "score": cov_avg}
+
+
+def detect_page(bgr, scale=P3_SCALE):
+    """任意尺寸 BGR 照片 → 归一化四角 + 诊断。找不到可信四边形返回 insufficient。"""
+    h, w = bgr.shape[:2]
+    s = scale / float(max(h, w))
+    small = cv2.resize(bgr, (int(round(w * s)), int(round(h * s))),
+                       interpolation=cv2.INTER_AREA) if s < 1.0 else bgr
+    sh, sw = small.shape[:2]
+    segs = line_segments(edge_maps(small)["comb"])
+    clusters = stack_candidates(segs)
+    cands = corner_candidates(clusters, small.shape)      # 允许落在画面外 2%
+    best = None
+    for idx in itertools.combinations(range(len(cands)), 4):
+        pts = np.array([(cands[i]["x"], cands[i]["y"]) for i in idx], np.float32)
+        q = scan._order_corners(pts)
+        sc = _score_quad(q, segs, small.shape)
+        if sc is None:
+            continue
+        if best is None or sc["score"] > best[0]["score"]:
+            best = (sc, q)
+    if best is None:
+        return {"status": "insufficient", "corners": None,
+                "clusters": len(clusters), "candidates": len(cands)}
+    sc, q = best
+    norm = np.clip(q / np.float32([sw, sh]), 0.0, 1.0)     # ← 必须 clip
+    return {"status": "ok",
+            "corners": norm,
+            "clusters": len(clusters), "candidates": len(cands),
+            **{k: sc[k] for k in ("area", "angle_min", "angle_max",
+                                  "cov_min", "cov_avg", "score")}}
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -215,15 +215,51 @@ def sharpness(gray, ref_long=640):
         "ink": float(np.percentile(gray, 1)),
     }
 
-def run_pipeline(path, corners=None, width=1440, out_long=None, mode='gray', k=3, gamma=COLOR_GAMMA):
+def run_pipeline(path, corners=None, width=1440, out_long=None, mode='gray', k=3, gamma=COLOR_GAMMA,
+                 auto=False, info=None):
     """corners 为归一化坐标 [0,1]；out_long 为输出长边，交付图统一传 DELIVER_LONG。
-    out_long=None 表示不重采样（原生尺寸），只用于预览。"""
-    img = load_and_resize(path, width,color=(mode=="color"))
+    out_long=None 表示不重采样（原生尺寸），只用于预览。
+    取角优先级：corners 显式给出 > auto 自动找边 > 弹窗手点（auto=False 且无 corners）。"""
+    img = load_and_resize(path, width, color=(mode=="color"))
 
+    detect = None
     if corners is not None:
         quad = _to_pixels(corners,img.shape[1],img.shape[0])
+        source = "file"
+    elif auto:
+        # 惰性 import：quad.py 顶部 import scan，模块级互相导入会循环
+        try:
+            from .quad import detect_page
+        except ImportError:
+            from quad import detect_page
+        # 检测必须用彩色图：edge_maps 的色度线索在灰度图上恒为 0
+        bgr = img if img.ndim == 3 else load_and_resize(path, width, color=True)
+        detect = detect_page(bgr)
+        if detect["status"] != "ok":
+            print(f"自动找边失败：候选不足 clusters={detect['clusters']} "
+                  f"candidates={detect['candidates']}", file=sys.stderr)
+            raise SystemExit(3)
+        quad = _to_pixels(detect["corners"],img.shape[1],img.shape[0])
+        source = "auto"
     else:
         quad = _pick_corners(img)
+        source = "manual"
+
+    if info is not None:
+        info["source"] = source
+        # 记下真正用掉的归一化角点：--auto 时 corners 入参是 None，
+        # 只记入参会得到 "corners": null，交付图就再也复现不出来。
+        if corners is not None:
+            info["corners"] = np.asarray(corners, np.float32).tolist()
+        elif detect is not None:
+            info["corners"] = np.asarray(detect["corners"], np.float32).tolist()
+        else:
+            info["corners"] = (quad / np.float32([img.shape[1], img.shape[0]])).tolist()
+        if detect is not None:
+            info["detect"] = {key: detect[key] for key in
+                              ("clusters", "candidates", "area",
+                               "cov_min", "cov_avg", "score")}
+
     img = warp(img, quad,out_long)
 
     if mode == 'color':
@@ -243,7 +279,12 @@ def main(argv=None):
     ap.add_argument("--k", type=int, default=3)
     ap.add_argument("--gamma",type=float,default=COLOR_GAMMA)
     ap.add_argument("--corners", default=None, help="四角归一化坐标 JSON;缺省则弹窗手点")
+    ap.add_argument("--auto", action="store_true", help="自动找四角（与 --corners 互斥）")
     args = ap.parse_args(argv)
+
+    if args.auto and args.corners:
+        print("--auto 与 --corners 互斥，只能二选一", file=sys.stderr)
+        return 2
 
     corners = None
     if args.corners:
@@ -255,9 +296,11 @@ def main(argv=None):
         if np.asarray(corners, dtype=np.float32).shape != (4, 2):
             raise SystemExit(f"--corners 需要 4 个 [x,y]，收到 {np.asarray(corners).shape}")
 
+    info = {}
     t0 = time.perf_counter()
     img = run_pipeline(args.image,corners=corners,width=args.width,
-                       out_long=args.out_long,mode=args.mode,k=args.k,gamma=args.gamma)
+                       out_long=args.out_long,mode=args.mode,k=args.k,gamma=args.gamma,
+                       auto=args.auto, info=info)
     proc_ms = (time.perf_counter()-t0)*1000
 
     tag = args.mode if args.mode == "color" else f"{args.mode}_k{args.k}"
@@ -269,11 +312,15 @@ def main(argv=None):
     md5 = hashlib.md5(img.tobytes()).hexdigest()[:12]
     meta = {
         "input": str(Path(args.image).resolve()),
-        "corners": corners, "width": args.width, "out_long": args.out_long,
+        "corners": info.get("corners", corners),
+        "width": args.width, "out_long": args.out_long,
         "mode": args.mode, "k": args.k if args.mode != "color" else None,
         "shape": list(img.shape), "md5": md5, "proc_ms": round(proc_ms, 1),
         "gamma": args.gamma if args.mode == "color" else None,
+        "source": info.get("source"),
     }
+    if "detect" in info:
+        meta["detect"] = info["detect"]
     if args.mode == "color":
         meta["sharpness"] = sharpness(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
     elif args.mode != "bw":
