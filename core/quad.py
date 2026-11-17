@@ -10,11 +10,13 @@ import cv2
 import numpy as np
 try:
     from .const import P3_SCALE, EDGE_BLUR, EDGE_P99, EDGE_BIN, HOUGH_THR, \
-        SEG_MIN_LEN, SEG_MAX_GAP, CLUSTER_D_THETA, CLUSTER_D_RHO
+        SEG_MIN_LEN, SEG_MAX_GAP, CLUSTER_D_THETA, CLUSTER_D_RHO, \
+        MIN_CROSS_ANGLE, CAND_MARGIN
     from . import scan
 except ImportError:
     from const import P3_SCALE, EDGE_BLUR, EDGE_P99, EDGE_BIN, HOUGH_THR, \
-        SEG_MIN_LEN, SEG_MAX_GAP, CLUSTER_D_THETA, CLUSTER_D_RHO
+        SEG_MIN_LEN, SEG_MAX_GAP, CLUSTER_D_THETA, CLUSTER_D_RHO, \
+        MIN_CROSS_ANGLE, CAND_MARGIN
     import scan
 
 ROOT = Path(__file__).resolve().parent
@@ -296,10 +298,10 @@ def _segment_to_line(x1,y1,x2,y2):
     normal = np.array([-d[1],d[0]])
     theta = float(np.arctan2(normal[1],normal[0])) % np.pi
 
-    # 原点沿法线方向到这条直线的距离，带符号，负数表示直线在法线反侧
-    rho = float(normal @ np.array([x1,y1],np.float64))
-    if rho < 0:
-        rho,theta = -rho,(theta+np.pi)%np.pi
+    # 折回后的法向才是 (cosθ,sinθ)；ρ 必须用它重算并允许为负。
+    # 删掉翻转分支：(θ,ρ) 与 (θ,-ρ) 是两条不同的直线，翻号会把线镜像到原点另一侧。
+    n2 = np.array([np.cos(theta),np.sin(theta)])
+    rho = float(n2 @ np.array([x1,y1],np.float64))
     return theta,rho,length
 
 def _diff_gap(a,b):
@@ -372,6 +374,49 @@ def stack_candidates(segs, d_theta=CLUSTER_D_THETA, d_rho=CLUSTER_D_RHO):
 def line_candidates(bgr, **kw):
     """P3.1b 入口：彩色照片 → 直线候选清单。不挑边、不求交、不判纸在哪。"""
     return stack_candidates(line_segments(edge_maps(bgr)["comb"], **kw))
+
+
+def _line_intersection(a, b, min_angle=MIN_CROSS_ANGLE):
+    """两条法向式直线求交，近平行（夹角 < min_angle 度）返回 None。"""
+    n1 = np.array([np.cos(a["theta"]), np.sin(a["theta"])])
+    n2 = np.array([np.cos(b["theta"]), np.sin(b["theta"])])
+    det = n1[0] * n2[1] - n1[1] * n2[0]
+    if abs(det) < np.sin(np.radians(min_angle)):
+        return None
+    x = (a["rho"] * n2[1] - b["rho"] * n1[1]) / det
+    y = (n1[0] * b["rho"] - n2[0] * a["rho"]) / det
+    return float(x), float(y)
+
+
+def corner_candidates(clusters, shape,
+                      min_angle=MIN_CROSS_ANGLE, margin_ratio=CAND_MARGIN):
+    """两两求交得到候选角点；允许落在画面外 margin_ratio × 长边 以内。"""
+    h, w = shape[:2]
+    m = margin_ratio * max(h, w)
+    out = []
+    for i in range(len(clusters)):
+        for j in range(i + 1, len(clusters)):
+            p = _line_intersection(clusters[i], clusters[j], min_angle)
+            if p is None:
+                continue
+            x, y = p
+            if not (-m <= x <= w - 1 + m and -m <= y <= h - 1 + m):
+                continue
+            out.append({"x": x, "y": y, "i": i, "j": j,
+                        "angle": float(np.degrees(
+                            _diff_gap(clusters[i]["theta"],
+                                      clusters[j]["theta"])))})
+    return out
+
+
+def quad_candidates(bgr, min_angle=MIN_CROSS_ANGLE,
+                    margin_ratio=CAND_MARGIN, **kw):
+    """P3.2 入口：彩色照片 → 直线候选角点。不求四边形、不挑四条边。"""
+    clusters = line_candidates(bgr, **kw)
+    cands = corner_candidates(clusters, bgr.shape, min_angle, margin_ratio)
+    return {"clusters": len(clusters),
+            "candidates": cands,
+            "status": "ok" if len(cands) >= 4 else "insufficient"}
 
 if __name__ == "__main__":
     sys.exit(main())
