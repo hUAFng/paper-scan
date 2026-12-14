@@ -1,9 +1,14 @@
-
-
 *.jpg
 *.png
 *.json
 *.pptx
 *.txt
 !core/eval/truth_corners.json
+!data/raw/*.jpg
 __pycache__/
+*.egg-info/
+build/
+.venv/
+venv/
+_publish/
+runs/

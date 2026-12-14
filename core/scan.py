@@ -9,9 +9,13 @@ import hashlib
 import json
 
 try:                                  
-    from .const import DELIVER_LONG, COLOR_GAMMA, REF_LONG
+    from .const import (DELIVER_LONG, COLOR_GAMMA, REF_LONG,
+                        LOCAL_WHITE_BLOCKS, LOCAL_WHITE_Q,
+                        CONTRAST_GAMMA, SHARP_SIGMA, SHARP_AMOUNT)
 except ImportError:          
-    from const import DELIVER_LONG, COLOR_GAMMA, REF_LONG
+    from const import (DELIVER_LONG, COLOR_GAMMA, REF_LONG,
+                       LOCAL_WHITE_BLOCKS, LOCAL_WHITE_Q,
+                       CONTRAST_GAMMA, SHARP_SIGMA, SHARP_AMOUNT)
 
 
 
@@ -160,6 +164,32 @@ def _to_bw(flat, radius=25, offset=25, ref_long=REF_LONG):
     return (((bg-g)>offset)*255).astype(np.uint8)
 
 
+# 局部白场：分块取高分位 → 中值平滑 → 双三次上采样成平滑白场，再相除。
+# 全局 _whiten 只能整体抬亮度，压不住横穿整页的阴影梯度（实测分块极差 23.7 灰阶）。
+def _local_white(flat, blocks=LOCAL_WHITE_BLOCKS, q=LOCAL_WHITE_Q):
+    h, w = flat.shape
+    bh, bw = max(h // blocks, 8), max(w // blocks, 8)
+    ys = range(0, h - bh + 1, bh)
+    xs = range(0, w - bw + 1, bw)
+    grid = np.array([[np.percentile(flat[y:y + bh, x:x + bw], q)
+                      for x in xs] for y in ys], np.float32)
+    if min(grid.shape) >= 3:
+        grid = cv2.medianBlur(grid, 3)
+    field = cv2.resize(grid, (w, h), interpolation=cv2.INTER_CUBIC)
+    return np.clip(flat.astype(np.float32) / np.maximum(field, 1.0) * 255.0, 0, 255)
+
+# gamma 压黑：255 仍映射到 255，只压中间调。
+# 用 _stretch_contrast 压白会让纸从 255 掉到 206 发灰，且把笔画吃掉（实测墨 p1 从 33 掉到 0）。
+def _gamma_black(img, gamma=CONTRAST_GAMMA):
+    return 255.0 * np.power(np.clip(img, 0, 255) / 255.0, gamma)
+
+# unsharp mask：上采样必然把边缘拉宽，这一步把高频补回来（手机扫描的"硬"观感主要来自它）
+def _unsharp(img, sigma=SHARP_SIGMA, amount=SHARP_AMOUNT):
+    f = img.astype(np.float32)
+    blur = cv2.GaussianBlur(f, (0, 0), sigma)
+    return np.clip(f * (1.0 + amount) - amount * blur, 0, 255)
+
+
 # 增强对比度（灰图）
 def enhance(gray, mode="gray", radius=50, ref_long=REF_LONG):
     if gray.ndim != 2:
@@ -169,8 +199,9 @@ def enhance(gray, mode="gray", radius=50, ref_long=REF_LONG):
 
     bg = _estimate_background(gray, _sigma(gray, radius, ref_long))
     flat = _relight_divide(gray, bg)
-    flat = _whiten(flat)             #  纸推到白，uint8
-    flat = _stretch_contrast(flat)
+    flat = _local_white(flat)                 # 局部白场：压住残余光照梯度
+    flat = _gamma_black(flat)                 # 压黑：纸保持白，中间调下压
+    flat = _unsharp(flat).astype(np.uint8)    # 锐化：补偿重采样造成的边缘变宽
 
     if mode == "bw":
         return 255 - _to_bw(flat)
@@ -187,10 +218,12 @@ def enhance_color(bgr, radius=50, gamma=COLOR_GAMMA, ref_long=REF_LONG):
     w = 255.0 * np.power(np.clip(w, 0, 255) / 255.0, gamma)     # ← 新增这一步
     return np.clip(w, 0, 255).astype(np.uint8)
 
-# 中值滤波
+# 中值滤波（k=0 表示跳过：中值会把 1 px 细笔画抹掉，实测锐度掉一成以上）
 def denoise(gray, k=3):
+    if k == 0:
+        return gray
     if k < 3 or k % 2 == 0:
-        raise ValueError(f"denoise: k must be odd and >= 3, got {k}")
+        raise ValueError(f"denoise: k must be 0 or an odd int >= 3, got {k}")
     return cv2.medianBlur(gray, k)
 
 # 计算清晰度
@@ -259,6 +292,17 @@ def run_pipeline(path, corners=None, width=1440, out_long=None, mode='gray', k=3
             info["detect"] = {key: detect[key] for key in
                               ("clusters", "candidates", "area",
                                "cov_min", "cov_avg", "score")}
+
+    # 采样封顶：输出长边不超过纸在输入图里的真实像素。
+    # 超过它只是插值造细节，实测 native 1112 的锐度比放大到 1600 更高（lap900 690 vs 526）。
+    if out_long is not None:
+        tw0, th0 = _target_size(quad)
+        native_long = max(tw0, th0)
+        if out_long > native_long:
+            out_long = int(round(native_long))
+        if info is not None:
+            info["native_long"] = int(round(native_long))
+            info["out_long"] = int(out_long)
 
     img = warp(img, quad,out_long)
 
