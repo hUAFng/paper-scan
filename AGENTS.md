@@ -22,14 +22,18 @@
 Python 3.13+。
 
 ```bash
-pip install -e ".[dev]"          # 开发用：本项目 + pytest
-pip install -e ".[exp]"          # 要画曲线、写 notebook 时再加
+pip install -e ".[dev]"          # 算法 + pytest/ruff（不含 Qt，够跑测试和 --no-gui）
+pip install -e ".[desktop]"      # 要弹窗看图时才装（PySide6）
+pip install -e ".[eval]"         # 画曲线、写 notebook 时再加
 
 py -m core.quad --self-check     # 找边评测自检：四张真值必须全 IoU=1.0000
 py -m app.cli data/raw/1_shadow.jpg --no-gui   # 单张跑通
 py -m pytest                     # 全部测试
 py -m pytest tests/test_contracts.py -q        # 只跑契约测试
+py -m experiments.baseline.run_baseline        # 六图基线：重写 experiments/baseline/result.{json,md}
 ```
+
+依赖分六组（`base` / `desktop` / `dewarp` / `web` / `eval` / `dev`，见 `pyproject.toml`）：主依赖只有 `opencv-python` 和 `numpy`，基础算法路径不加载 Qt 和推理框架。
 
 ## 接口契约
 

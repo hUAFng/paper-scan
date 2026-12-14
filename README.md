@@ -15,10 +15,11 @@ github: https://github.com/hUAFng/paper-scan
 需要 Python 3.13+。
 
 ```bash
-pip install -e .
+pip install -e ".[dev]"        # 算法本身 + 测试工具（推荐先装这个）
+pip install -e ".[desktop]"    # 需要弹窗看图时再装（PySide6）
 ```
 
-依赖：`opencv-python`、`numpy`、`PySide6`（不装 PySide6 时 `--no-gui` 仍可用）。
+主依赖只有 `opencv-python` 和 `numpy`；`PySide6`、推理框架、画图工具都拆成了可选的依赖组（`base` / `desktop` / `dewarp` / `web` / `eval` / `dev`，见 `pyproject.toml`）。不装 PySide6 时 `--no-gui` 照常可用。
 
 ## 使用
 
@@ -46,14 +47,25 @@ py -m app.cli photo.jpg --no-gui
 | `core/scan.py` | 主流水线：读图 → 透视校正 → 增强 → 降噪，纯函数（数组进、数组出） |
 | `core/quad.py` | 自动找边：灰度/色度双线索边图 → 直线检测 → 聚簇 → 求交 → 覆盖度打分 |
 | `core/const.py` | 所有阈值与尺寸常量集中在此 |
-| `core/eval/` | 四张样图的四角真值 + 误差/IoU 评测 |
+| `core/contracts.py` | 跨模块接口契约：`DewarpResult` / `FusionResult` 及校验函数，改它要升 `CONTRACT_VERSION` |
+| `core/dewarp/` | 曲面展平（V0 占位，接口已定） |
+| `core/fusion/` | 多帧融合（V0 占位，接口已定） |
+| `core/eval/` | 四张样图的四角真值 |
+| `evaluation/` | 评测指标：锐度/白度/对比/直线度 |
+| `experiments/baseline/` | 六图基线回归，产物 `result.json` + `result.md` |
+| `tests/` | `pytest` 测试（契约 + 管线占位 + 指标） |
+| `models/` | 模型权重约定（权重不进库，见其中 README） |
 | `data/raw/` | 样图 |
 | `docs/` | 项目简介、实验记录、自动找边指导、两份规划 |
+
+协作分工、分支规则、验收门槛见 [`AGENTS.md`](AGENTS.md)；完整规划见 [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)。
 
 ## 自检
 
 ```bash
+py -m pytest                     # 全部测试
 py -m core.quad --self-check     # 用真值反查评测器：四张图必须全部 IoU=1.0000
+py -m experiments.baseline.run_baseline   # 六图基线：找边两套 + 流水线 + 输出指标
 ```
 
 ## 说明
@@ -62,4 +74,4 @@ py -m core.quad --self-check     # 用真值反查评测器：四张图必须全
 - 这是传统算子实现（Canny/Hough/单应变换/局部阈值），不含学习型模型。
 - 已知限制：纸面超出画面、或桌面与纸亮度几乎相同且色度差极小的时候，找边会拒识；此时请自行指定四角（`py -m core.scan <图> --corners '<json>'`）。
 
-更多背景见 [`docs/项目简介.md`](docs/项目简介.md)，自动找边的实现细节见 [`docs/P3_GUIDE.md`](docs/P3_GUIDE.md)。
+更多背景见 [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md)；自动找边的实现细节见 `core/quad.py` 顶部说明（`py -m core.quad --help` 有全部用法）。

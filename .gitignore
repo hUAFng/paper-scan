@@ -12,3 +12,14 @@ build/
 venv/
 _publish/
 runs/
+
+# 实验产物：结论与指标（md/json）进库，图像与中间数据不进
+!experiments/**/result.json
+
+# 模型权重不进库，来源与许可见 models/README.md
+*.onnx
+*.pt
+*.pth
+
+.pytest_cache/
+.ruff_cache/

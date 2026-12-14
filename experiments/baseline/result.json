@@ -1,0 +1,257 @@
+{
+  "generated_by": "experiments/baseline/run_baseline.py",
+  "width": 1440,
+  "raw_dir": "E:\\Code\\coding\\paper-scan\\data\\raw",
+  "count": 6,
+  "truth_images": [
+    "1_grid.jpg",
+    "1_shadow.jpg",
+    "1_shant.jpg",
+    "1_shant_avg_light.jpg"
+  ],
+  "rows": [
+    {
+      "image": "1_grid.jpg",
+      "shape_wh": [
+        1080,
+        1440
+      ],
+      "has_truth": true,
+      "input_straightness": 0.32111735864741314,
+      "old": {
+        "method": "detect_quad(gray)",
+        "ok": true,
+        "ms": 3.5,
+        "iou": 0.24634406231628453,
+        "area_ratio": 0.24593435965173896,
+        "err_px_mean": 621.2074584960938,
+        "err_px_max": 736.1448364257812,
+        "err_pct_max": 51.1211691962348
+      },
+      "new": {
+        "method": "detect_page(bgr)",
+        "ok": false,
+        "status": "insufficient",
+        "score": null,
+        "ms": 116.1
+      },
+      "pipeline": {
+        "ok": false,
+        "ms": 59.3,
+        "source": null,
+        "error": "detect",
+        "detail": "找不到可信四角（自动找边失败）"
+      }
+    },
+    {
+      "image": "1_shadow.jpg",
+      "shape_wh": [
+        1080,
+        1440
+      ],
+      "has_truth": true,
+      "input_straightness": 0.42061756478120255,
+      "old": {
+        "method": "detect_quad(gray)",
+        "ok": false,
+        "ms": 3.1
+      },
+      "new": {
+        "method": "detect_page(bgr)",
+        "ok": true,
+        "status": "ok",
+        "score": 0.7698673847095823,
+        "ms": 38.4,
+        "iou": 0.9669226552507244,
+        "area_ratio": 1.0300098788072032,
+        "err_px_mean": 12.952336311340332,
+        "err_px_max": 22.86456298828125,
+        "err_pct_max": 1.587816874186198
+      },
+      "pipeline": {
+        "ok": true,
+        "ms": 331.2,
+        "source": "auto",
+        "error": null,
+        "detail": null
+      },
+      "output": {
+        "shape_wh": [
+          938,
+          1211
+        ],
+        "sharpness": 415655.71875,
+        "whiteness": 255.0,
+        "contrast": 31.0,
+        "straightness": 0.2474237723417143
+      }
+    },
+    {
+      "image": "1_shant.jpg",
+      "shape_wh": [
+        1440,
+        1080
+      ],
+      "has_truth": true,
+      "input_straightness": 0.33654196443706763,
+      "old": {
+        "method": "detect_quad(gray)",
+        "ok": true,
+        "ms": 3.4,
+        "iou": 0.13906393267813602,
+        "area_ratio": 0.13902755260403096,
+        "err_px_mean": 468.6251220703125,
+        "err_px_max": 756.3381958007812,
+        "err_pct_max": 52.523485819498696
+      },
+      "new": {
+        "method": "detect_page(bgr)",
+        "ok": true,
+        "status": "ok",
+        "score": 0.9520440754144449,
+        "ms": 45.9,
+        "iou": 0.9543857961458864,
+        "area_ratio": 1.0441665336161363,
+        "err_px_mean": 14.481225967407227,
+        "err_px_max": 28.11948013305664,
+        "err_pct_max": 1.952741675906711
+      },
+      "pipeline": {
+        "ok": true,
+        "ms": 336.4,
+        "source": "auto",
+        "error": null,
+        "detail": null
+      },
+      "output": {
+        "shape_wh": [
+          1356,
+          786
+        ],
+        "sharpness": 459982.1875,
+        "whiteness": 255.0,
+        "contrast": 51.0,
+        "straightness": 0.3409218001390795
+      }
+    },
+    {
+      "image": "1_shant_avg_light.jpg",
+      "shape_wh": [
+        1440,
+        1080
+      ],
+      "has_truth": true,
+      "input_straightness": 0.37878460604646774,
+      "old": {
+        "method": "detect_quad(gray)",
+        "ok": false,
+        "ms": 3.2
+      },
+      "new": {
+        "method": "detect_page(bgr)",
+        "ok": true,
+        "status": "ok",
+        "score": 0.9342728374968514,
+        "ms": 42.6,
+        "iou": 0.9873258134272904,
+        "area_ratio": 1.0082259808108207,
+        "err_px_mean": 5.435307502746582,
+        "err_px_max": 8.487369537353516,
+        "err_pct_max": 0.5894006623162164
+      },
+      "pipeline": {
+        "ok": true,
+        "ms": 331.5,
+        "source": "auto",
+        "error": null,
+        "detail": null
+      },
+      "output": {
+        "shape_wh": [
+          852,
+          588
+        ],
+        "sharpness": 561752.75,
+        "whiteness": 255.0,
+        "contrast": 14.0,
+        "straightness": 0.41530054644808745
+      }
+    },
+    {
+      "image": "20261117-2034_raw.jpg",
+      "shape_wh": [
+        1080,
+        1440
+      ],
+      "has_truth": false,
+      "input_straightness": 0.37488969571144165,
+      "old": {
+        "method": "detect_quad(gray)",
+        "ok": false,
+        "ms": 2.7
+      },
+      "new": {
+        "method": "detect_page(bgr)",
+        "ok": true,
+        "status": "ok",
+        "score": 0.9168085250708542,
+        "ms": 34.9
+      },
+      "pipeline": {
+        "ok": true,
+        "ms": 220.9,
+        "source": "auto",
+        "error": null,
+        "detail": null
+      },
+      "output": {
+        "shape_wh": [
+          882,
+          1011
+        ],
+        "sharpness": 454567.9375,
+        "whiteness": 255.0,
+        "contrast": 39.0,
+        "straightness": 0.3918241465835839
+      }
+    },
+    {
+      "image": "2_pair_lite.jpg",
+      "shape_wh": [
+        1440,
+        1080
+      ],
+      "has_truth": false,
+      "input_straightness": 0.2820657921675564,
+      "old": {
+        "method": "detect_quad(gray)",
+        "ok": true,
+        "ms": 3.0
+      },
+      "new": {
+        "method": "detect_page(bgr)",
+        "ok": true,
+        "status": "ok",
+        "score": 0.8226890074317093,
+        "ms": 39.9
+      },
+      "pipeline": {
+        "ok": true,
+        "ms": 339.0,
+        "source": "auto",
+        "error": null,
+        "detail": null
+      },
+      "output": {
+        "shape_wh": [
+          1308,
+          910
+        ],
+        "sharpness": 554402.6875,
+        "whiteness": 255.0,
+        "contrast": 15.0,
+        "straightness": 0.42069278904202423
+      }
+    }
+  ]
+}

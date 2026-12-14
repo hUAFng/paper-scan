@@ -6,14 +6,20 @@ build-backend = "setuptools.build_meta"
 name = "picture-scan"
 version = "0.1.0"
 requires-python = ">=3.13"
-dependencies = ["opencv-python>=4.10", "numpy>=2.0", "PySide6>=6.11"]
+dependencies = ["opencv-python>=4.10", "numpy>=2.0"]
 
-# 开发/实验依赖不进主依赖，搭档只装需要的组：
-#   pip install -e ".[dev]"   跑测试与 lint
-#   pip install -e ".[exp]"   画曲线、写 notebook
+# 依赖分组（PROJECT_PLAN §10）。主依赖只放算法必需的 opencv + numpy，
+# 其余按需安装，保证 `--no-gui` / 纯算法路径不被迫加载 Qt 或推理框架：
+#   pip install -e ".[desktop]"   交互结果窗
+#   pip install -e ".[dev]"       测试与 lint
+#   pip install -e ".[eval]"      画曲线、写 notebook
 [project.optional-dependencies]
+base = []
+desktop = ["PySide6>=6.11"]
+dewarp = ["onnxruntime>=1.19"]
+web = ["gradio>=5.0"]
+eval = ["matplotlib>=3.9", "pandas>=2.2", "jupyterlab>=4.2"]
 dev = ["pytest>=8.0", "ruff>=0.6"]
-exp = ["matplotlib>=3.9", "pandas>=2.2", "jupyterlab>=4.2"]
 
 [project.scripts]
 paper-scan = "app.cli:main"

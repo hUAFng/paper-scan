@@ -77,7 +77,16 @@ def _run_no_gui(files: list[Path], ignored: int) -> int:
 
 
 def _run_gui(files: list[Path], ignored: int, is_dir: bool) -> int:
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    try:
+        from PySide6.QtWidgets import QApplication, QMessageBox
+    except ModuleNotFoundError:
+        # PySide6 是可选的桌面依赖，纯算法环境（--no-gui、CI）不装它也正常。
+        print(
+            '需要 PySide6 才能弹窗看图：pip install -e ".[desktop]"；'
+            "或者加 --no-gui 直接跑批处理。",
+            file=sys.stderr,
+        )
+        return 2
 
     from .viewer import show_ignored, show_result, show_skip
 
