@@ -8,9 +8,21 @@ version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = ["opencv-python>=4.10", "numpy>=2.0", "PySide6>=6.11"]
 
+# 开发/实验依赖不进主依赖，搭档只装需要的组：
+#   pip install -e ".[dev]"   跑测试与 lint
+#   pip install -e ".[exp]"   画曲线、写 notebook
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+exp = ["matplotlib>=3.9", "pandas>=2.2", "jupyterlab>=4.2"]
+
 [project.scripts]
 paper-scan = "app.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["app*", "core*"]
 namespaces = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
