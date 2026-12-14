@@ -1,4 +1,4 @@
-"""Geometry-only fusion, CONTRACT_VERSION 1.0."""
+"""Adaptive and geometric fusion, CONTRACT_VERSION 1.0."""
 
 from time import perf_counter
 
@@ -14,6 +14,7 @@ from ..contracts import (
 )
 from .alignment import features, register
 from .blending import blend
+from .weights import adaptive
 
 
 def fuse_documents(
@@ -48,7 +49,7 @@ def fuse_documents(
         "frame_shape": list(ref.shape),
         "has_valid_masks": valid_masks is not None,
     }
-    if method not in ("average", "median"):
+    if method not in ("average", "median", "weighted"):
         return assert_fusion_result(
             not_implemented(
                 method,
@@ -98,7 +99,12 @@ def fuse_documents(
     if len(ids) < 2:
         return fail("fewer than two reliable frames")
     t = perf_counter()
-    image, valid, weights = blend(aligned, flags, method)
+    if method == "weighted":
+        image, valid, weights, bad, extra = adaptive(aligned, flags)
+        diag.update(extra)
+    else:
+        image, valid, weights = blend(aligned, flags, method)
+        bad = ~valid
     diag["blend_ms"] = (perf_counter() - t) * 1000
     if ids != [i for i, r in enumerate(stats) if r["accepted"]] or len(ids) != len(
         weights
@@ -121,7 +127,7 @@ def fuse_documents(
         FusionResult(
             image=image,
             valid_mask=valid,
-            unreliable_mask=~valid,
+            unreliable_mask=bad,
             aligned_images=aligned,
             weight_maps=weights,
             frame_indices=ids,

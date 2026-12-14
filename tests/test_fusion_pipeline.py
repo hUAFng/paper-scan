@@ -44,8 +44,8 @@ def test_invalid(frames, idx, masks):
         fuse_documents(frames, "median", idx, masks)
 
 
-def test_default():
-    z = fuse_documents([a, a])
+def test_unknown_method():
+    z = fuse_documents([a, a], method="future")
     assert z.message.startswith("NOT_IMPLEMENTED") and not z.success and z.image is None
 
 

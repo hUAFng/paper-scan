@@ -63,8 +63,21 @@ class TestDewarpPlaceholder:
 
 
 class TestFusionPlaceholder:
+    def test_weighted_identity(self, page):
+        before = page.copy()
+        res = assert_fusion_result(fuse_documents([page, page]))
+        assert res.success and res.image is not None
+        assert np.array_equal(res.image, before) and np.array_equal(page, before)
+        assert res.valid_mask.shape == res.unreliable_mask.shape == page.shape[:2]
+        assert res.valid_mask.all()
+        assert not res.unreliable_mask.any()
+        assert len(res.weight_maps) == 2
+        for w in res.weight_maps:
+            assert w.dtype == np.float32 and np.isfinite(w).all() and (w >= 0).all()
+        assert np.allclose(np.sum(res.weight_maps, axis=0), 1)
+
     def test_returns_not_implemented(self, page):
-        res = fuse_documents([page, page])
+        res = fuse_documents([page, page], method="future")
         assert res.success is False
         assert res.image is None
         assert res.message.startswith(NOT_IMPLEMENTED)
