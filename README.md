@@ -21,6 +21,26 @@ pip install -e ".[desktop]"    # 需要弹窗看图时再装（PySide6）
 
 主依赖只有 `opencv-python` 和 `numpy`；`PySide6`、推理框架、画图工具都拆成了可选的依赖组（`base` / `desktop` / `dewarp` / `web` / `eval` / `dev`，见 `pyproject.toml`）。不装 PySide6 时 `--no-gui` 照常可用。
 
+## 干净环境复现
+
+换一台机器时按这段走，全部落在项目目录内，不往 C 盘塞东西（第 7 点实测，2026-12）：
+
+```bash
+python -m venv .venv                                   # 虚拟环境建在项目里
+export PIP_CACHE_DIR="$PWD/.cache/pip"                 # pip 下载缓存也放项目里（Windows 用 set）
+.venv/Scripts/python.exe -m pip install -e ".[dev]"
+```
+
+装完应当同时满足：
+
+| 检查 | 命令 | 期望 |
+|---|---|---|
+| 单元测试 | `py -m pytest` | `35 passed` |
+| 找边自检 | `py -m core.quad --self-check` | 四图 IoU 全 1.0000 |
+| 单张跑通 | `py -m app.cli data/raw/1_shadow.jpg --no-gui` | 退出码 0，写出 `runs/product/.../result.png` |
+
+实测占用：`.venv` 约 294 MB，`models/` 约 31 MB（仅当装了 `dewarp` 组并下载权重时）。
+
 ## 使用
 
 ```bash
