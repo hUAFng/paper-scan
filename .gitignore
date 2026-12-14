@@ -15,11 +15,22 @@ runs/
 
 # 实验产物：结论与指标（md/json）进库，图像与中间数据不进
 !experiments/**/result.json
+!experiments/**/result_*.json
+!experiments/**/compare.json
 
 # 模型权重不进库，来源与许可见 models/README.md
 *.onnx
 *.pt
 *.pth
+*.pkl
+
+# models/ 下全是第三方代码、权重和专用虚拟环境，都不入库；
+# 只保留 README 记录「从哪来、什么许可、怎么装」
+models/*
+!models/README.md
+
+# pip 缓存也固定在项目内，避免占 C 盘
+.cache/
 
 .pytest_cache/
 .ruff_cache/

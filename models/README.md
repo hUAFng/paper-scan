@@ -1,6 +1,7 @@
-# models/ —— 模型权重存放约定
+# models/ —— 模型权重存放约定与核验结论
 
 V0 阶段这里**没有**权重文件，目录先立规矩，免得后期各自往不同位置塞。
+第 8 点做完后，这里补上了实际核验过的结论（见下方「已核验」）。
 
 ## 为什么单独建目录
 
@@ -11,25 +12,58 @@ V0 阶段这里**没有**权重文件，目录先立规矩，免得后期各自�
 
 | 位置 | 用途 | 进仓库 |
 |---|---|---|
-| `models/` 下的 `*.onnx` / `*.pt` / `*.pth` | 实际权重 | 否，`.gitignore` 已排除 |
+| `models/` 下的 `*.onnx` / `*.pt` / `*.pth` / `*.pkl` | 实际权重 | 否，`.gitignore` 已排除 |
 | `models/<name>/README.md` | 来源链接、版本、许可、输入输出规格、校验和 | **是** |
-| `models/README.md`（本文件） | 总约定 | 是 |
+| `models/README.md`（本文件） | 总约定与核验结论 | 是 |
 
 权重文件放谁都行（本地磁盘、网盘、对象存储），只要 README 里写清下载地址与 sha256。
 
-## 候选（尚未定，等 A 做完传统方法基线再一起决定）
+## 已核验（2026-12，第 8 点）
 
-| 模型 | 任务 | 许可要点 | 备注 |
-|---|---|---|---|
-| UVDoc | 单图文档去畸变（网格回归） | 需核对仓库 LICENSE；是否允许商用要实读 | 输出流量场，与本项目 dewarp 接口贴合 |
-| DocTr | 文档矫正（含前景掩膜） | 同上 | 有开源权重，输入要求较严 |
-| YOLO 系列 | 可能是纸边检测 | AGPL 系，**谨慎** | 商用风险比前两个大，别默认选它 |
+### UVDoc —— 采用，许可允许商用
+
+| 项 | 值 |
+|---|---|
+| 论文 | UVDoc: Neural Grid-based Document Unwarping（SIGGRAPH Asia 2023, ETH Zürich） |
+| 原始仓库 | https://github.com/tanguymagne/UVDoc |
+| 原始许可 | **MIT**（仓库根目录有 LICENSE，2023 Tanguy MAGNE） |
+| 我们实际用的权重 | `models/uvdoc-grid/`，来自 https://huggingface.co/fredcallagan/uvdoc-grid-onnx |
+| 该导出的许可 | **Apache-2.0**（同一作者权重的重新导出，未重新训练） |
+| 体积 | `UVDoc_grid.onnx` 237 KB + `UVDoc_grid.onnx.data` 31.6 MB（外部数据格式，两文件必须同目录） |
+| 推理依赖 | `onnxruntime`（已在 `pyproject.toml` 的 `dewarp` 组） |
+| 输入 | `(1, 3, 720, 496)`，RGB，`[0,1]` 归一化，NCHW |
+| 输出 | `(1, 2, 45, 31)` 坐标网格，`[-1,1]`，用 `cv2.remap` 对**原分辨率**图采样 |
+| CPU 单页耗时 | 0.08 s（本机，另加传统校正 0.25–0.40 s） |
+
+为什么选「网格版」而不是「图像版」：图像版只输出 488x712 的成品图，放大回原尺寸后笔画发软；
+网格版输出坐标，采样作用在原图上，细节不丢。两者都实测过，结论见 `experiments/uvdoc/README.md`。
+
+下载（在项目根目录执行，全程落在 E 盘的 `models/` 内）：
+
+```bash
+mkdir -p models/uvdoc-grid
+cd models/uvdoc-grid
+base=https://huggingface.co/fredcallagan/uvdoc-grid-onnx/resolve/main
+curl -sSL -O $base/UVDoc_grid.onnx
+curl -sSL -O $base/UVDoc_grid.onnx.data
+curl -sSL -O $base/LICENSE
+```
+
+### DocTr —— 排除
+
+仓库里**没有** LICENSE 文件，README 末尾写明 "For commercial usage, please contact ..."。
+学术用途可用，商用需作者书面授权。既然项目要回答「能不能商用」，这条路直接排除，不再评估。
+
+### YOLO 系列 —— 暂不采用
+
+AGPL 系许可对分发方式有传染性要求，商用风险比前两个大。若将来要用，先谈许可再谈集成。
 
 ## 交付前必须回答
 
-1. 权重从哪来，能不能再分发；
-2. 推理依赖（onnxruntime 还是 torch，版本多少）；
-3. CPU 单页耗时是多少（我们的基线机器算）；
-4. 输入尺寸/归一化/颜色顺序，否则糊里糊涂就会掉点。
+1. 权重从哪来，能不能再分发 —— 见上表；UVDoc 可再分发（MIT / Apache-2.0，保留版权声明）。
+2. 推理依赖 —— `onnxruntime`，当前实测 1.32.0。
+3. CPU 单页耗时 —— 0.08 s（网格版，仅模型；含传统流程见实验记录）。
+4. 输入尺寸/归一化/颜色顺序 —— 720x496、RGB、`[0,1]`、NCHW；**与图像版的 712x488 不同，别混用。**
 
 第 4 条一旦确定，写进 `core/contracts.py` 的 diagnostics 或单独的参数文件，不要散在代码里。
+目前这四条参数写在 `experiments/uvdoc/run_grid.py` 顶部，正式接入 `core/dewarp/` 时再迁。

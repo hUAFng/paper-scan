@@ -1,0 +1,65 @@
+{
+  "runtime": "onnxruntime 1.32.0",
+  "runs": [
+    {
+      "file": "1_shadow.jpg",
+      "A_seconds": 0.35,
+      "B_seconds": 0.07,
+      "D_seconds": 0.07,
+      "E_seconds": 0.07,
+      "grid_warp_mean": 0.0514,
+      "out_size": [
+        938,
+        1211
+      ]
+    },
+    {
+      "file": "1_shant.jpg",
+      "A_seconds": 0.35,
+      "B_seconds": 0.06,
+      "D_seconds": 0.07,
+      "E_seconds": 0.07,
+      "grid_warp_mean": 0.0588,
+      "out_size": [
+        1356,
+        786
+      ]
+    },
+    {
+      "file": "1_shant_avg_light.jpg",
+      "A_seconds": 0.33,
+      "B_seconds": 0.05,
+      "D_seconds": 0.23,
+      "E_seconds": 0.06,
+      "grid_warp_mean": 0.0664,
+      "out_size": [
+        856,
+        585
+      ]
+    },
+    {
+      "file": "20261117-2034_raw.jpg",
+      "A_seconds": 0.25,
+      "B_seconds": 0.06,
+      "D_seconds": 0.07,
+      "E_seconds": 0.06,
+      "grid_warp_mean": 0.0514,
+      "out_size": [
+        882,
+        1011
+      ]
+    },
+    {
+      "file": "2_pair_lite.jpg",
+      "A_seconds": 0.4,
+      "B_seconds": 0.07,
+      "D_seconds": 0.09,
+      "E_seconds": 0.06,
+      "grid_warp_mean": 0.0713,
+      "out_size": [
+        1308,
+        910
+      ]
+    }
+  ]
+}
