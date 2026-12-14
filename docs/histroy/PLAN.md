@@ -1,7 +1,7 @@
 # 实验版本规划（M0–M4）· 三题实验
 
 > **编号约定**（2026-11-13 定，两份 PLAN 共用）
-> - `M*` = **实验版本**：根目录 `m0_task.py` / `m1_warp.py` / `m2.py` / `m3_denoise.py`，按 PPT 三题逐题做可复现实验，产物落 `runs/v*/`。**已冻结**，新功能不再改这些脚本。
+> - `M*` = **实验版本**（M0–M3，按 PPT 三题逐题做的可复现实验）。**交付前已移除脚本与 `runs/` 产物**，实验记录保留在 `docs/M*_experienxce.md`。
 > - `P*` = **发行版本**：`core/` 下的产品化代码（目前只有 `core/scan.py`），见 [PLAN_EXPANDE.md](PLAN_EXPANDE.md)。
 > - 两套编号**互不指代**：说 M2 只指「题 3 阴影判墨实验」，说 P2 只指「发行版统一输出尺寸」。
 
@@ -43,13 +43,11 @@
 
 ```
 picture/
-├─ data/raw/                    原始照片（不进 git）
-├─ runs/v*/<stem>/              实验版产物（原图副本 / 中间图 / 结果 / params.json）
-├─ m0_task.py                   实验版 M0：公共底座，读图、灰度、缩放、三连留证、耗时拆分
-├─ m1_warp.py                   实验版 M1：题 1 手选四角透视校正
-├─ m2.py                        实验版 M2：题 3 局部背景阈值判墨 + 笔画核验（V0/V1/V2 对照）
-├─ m3_denoise.py                实验版 M3：题 4 脉冲噪声注入 + 中值/均值/高斯对比
-├─ core/scan.py                 发行版：纯函数流水线（见 PLAN_EXPANDE.md）
+├─ app/                          产品入口：cli.py / viewer.py / __init__.py（命令 paper-scan）
+├─ core/                         算法层：scan.py 流水线 / quad.py 自动找边 / const.py 常量
+│  └─ eval/truth_corners.json    四张样图的四角真值（评测用）
+├─ data/raw/                     样图（不进 git）
+├─ pyproject.toml                注册 paper-scan 命令
 └─ docs/
     ├─ M0–M3_experienxce.md     实验记录（每题的参数、指标、失败案例）
     ├─ P2_experienxce.md        发行版 P2/P2b 记录 + 验收口径

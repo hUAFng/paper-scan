@@ -1,7 +1,7 @@
 # 发行版本演进计划（P0–P3）
 
 > **编号约定**（2026-11-13 定，两份 PLAN 共用）
-> - `M*` = **实验版本**：根目录 `m0_task.py` / `m1_warp.py` / `m2.py` / `m3_denoise.py`，三题实验用，**已冻结**，见 [PLAN.md](PLAN.md)。
+> - `M*` = **实验版本**：三题实验用，脚本已在交付前移除，记录见 [PLAN.md](PLAN.md) 与 `docs/M*_experienxce.md`。
 > - `P*` = **发行版本**：`core/` 下的产品化代码，目前只有 `core/scan.py`（约 210 行，全部是 `ndarray in → ndarray out` 纯函数）。
 > - 两套编号**互不指代**。本节以后说的"现状"都指发行版。
 
