@@ -17,9 +17,15 @@ from core.contracts import (
     ContractError,
     assert_dewarp_result,
 )
+from core.dewarp import uvdoc
 from core.dewarp.pipeline import dewarp_document
 
 H, W = 400, 600
+WEIGHTS_AVAILABLE = uvdoc.MODEL_PATH.is_file()
+needs_weights = pytest.mark.skipif(
+    not WEIGHTS_AVAILABLE,
+    reason="UVDoc 权重未下载（models/uvdoc-grid/，见 models/README.md）",
+)
 
 
 def _make_curved_page() -> np.ndarray:
@@ -158,13 +164,18 @@ class TestTraditionalDewarp:
         assert res.image is None
         assert "valid_mask" in res.message
 
-    def test_model_method_still_not_implemented(self, curved_page):
-        res = dewarp_document(curved_page, method="model")
+    def test_unknown_method_returns_not_implemented(self, curved_page):
+        res = dewarp_document(curved_page, method="no-such-method")
         assert_dewarp_result(res)
         assert res.success is False
         assert res.image is None
         assert res.message.startswith(NOT_IMPLEMENTED)
-        assert "model" in res.message
+        assert "no-such-method" in res.message
+        assert res.diagnostics["method"] == "no-such-method"
+
+    def test_shrink_rejected_for_traditional(self, curved_page):
+        with pytest.raises(ValueError):
+            dewarp_document(curved_page, shrink=1.12)
 
     def test_does_not_mutate_input_or_mask(self, curved_page):
         image_before = curved_page.copy()
@@ -244,3 +255,191 @@ class TestInputValidation:
         assert res.success is False
         assert res.image is None
         assert res.message
+
+
+class TestModelDewarp:
+    """UVDoc 网格版接入：失败不伪造、权重缺失/无依赖可解释、成功后满足契约。"""
+
+    def test_missing_weights_returns_failure(self, curved_page, monkeypatch, tmp_path):
+        missing = tmp_path / "UVDoc_grid.onnx"
+        monkeypatch.setattr(uvdoc, "MODEL_PATH", missing)
+        before = curved_page.copy()
+        res = dewarp_document(curved_page, method="model")
+        assert_dewarp_result(res)
+        assert res.success is False
+        assert res.image is None
+        assert res.grid is None
+        assert res.valid_mask is None
+        assert "权重" in res.message
+        assert "models/README.md" in res.message
+        assert res.diagnostics["method"] == "model"
+        assert np.array_equal(curved_page, before)
+
+    def test_missing_weights_direct_call_returns_failure(
+        self, curved_page, monkeypatch, tmp_path
+    ):
+        monkeypatch.setattr(uvdoc, "MODEL_PATH", str(tmp_path / "nope.onnx"))
+        res = uvdoc.model_dewarp(curved_page)
+        assert_dewarp_result(res)
+        assert res.success is False
+        assert res.image is None
+        assert "UVDoc" in res.message
+
+    @needs_weights
+    def test_missing_onnxruntime_returns_failure(self, curved_page, monkeypatch):
+        import sys
+
+        monkeypatch.setattr(uvdoc, "_SESSIONS", {})
+        monkeypatch.setitem(sys.modules, "onnxruntime", None)
+        res = uvdoc.model_dewarp(curved_page)
+        assert_dewarp_result(res)
+        assert res.success is False
+        assert res.image is None
+        assert "onnxruntime" in res.message
+        assert "dewarp" in res.message
+
+    @needs_weights
+    def test_success_satisfies_contract(self, curved_page):
+        res = dewarp_document(curved_page, method="model")
+        assert_dewarp_result(res)
+        assert res.success is True
+        assert res.image is not None
+        assert res.image.dtype == np.uint8
+        assert res.image.shape == (H, W, 3)
+        assert res.grid is not None
+        assert res.grid.shape == (H, W, 2)
+        assert res.grid.dtype == np.float32
+        assert np.isfinite(res.grid).all()
+        assert res.valid_mask is not None
+        assert res.valid_mask.shape == (H, W)
+        assert res.valid_mask.dtype == np.bool_
+        assert res.valid_mask.any()
+        assert res.elapsed_ms > 0.0
+
+        diag = res.diagnostics
+        assert diag["method"] == "model"
+        assert diag["shrink"] == pytest.approx(1.0)
+        assert diag["model_input_size"] == [uvdoc.IN_W, uvdoc.IN_H]
+        assert diag["output_size"] == [W, H]
+        assert diag["runtime"].startswith("onnxruntime ")
+        assert diag["valid_ratio"] == pytest.approx(float(res.valid_mask.mean()))
+
+        # 无输入掩膜时 valid_mask 恰为网格越界判定
+        map_x, map_y = res.grid[..., 0], res.grid[..., 1]
+        in_bounds = (
+            (map_x >= 0) & (map_x <= W - 1) & (map_y >= 0) & (map_y <= H - 1)
+        )
+        assert np.array_equal(res.valid_mask, in_bounds)
+
+    @needs_weights
+    def test_output_size_and_valid_mask(self, curved_page):
+        res = dewarp_document(curved_page, method="model", output_size=(300, 200))
+        assert_dewarp_result(res)
+        assert res.success
+        assert res.image.shape == (200, 300, 3)
+        assert res.grid.shape == (200, 300, 2)
+        assert res.valid_mask.shape == (200, 300)
+        assert res.diagnostics["output_size"] == [300, 200]
+
+        mask = np.zeros((H, W), np.bool_)
+        mask[:, W // 2 :] = True
+        full = uvdoc.model_dewarp(curved_page)
+        masked = uvdoc.model_dewarp(curved_page, valid_mask=mask)
+        assert_dewarp_result(full)
+        assert_dewarp_result(masked)
+        assert full.success and masked.success
+        assert np.allclose(masked.grid, full.grid)
+        # 掩膜按同一几何最近邻采样后与越界判定取交集（保守）
+        assert np.array_equal(masked.valid_mask & full.valid_mask, masked.valid_mask)
+        assert masked.valid_mask.sum() < full.valid_mask.sum()
+        left_src = masked.grid[..., 0] < (W // 2 - 1)
+        assert left_src.any()
+        assert not masked.valid_mask[left_src].any()
+
+    @needs_weights
+    def test_shrink_scales_grid_about_center(self, curved_page):
+        base = uvdoc.model_dewarp(curved_page)
+        scaled = uvdoc.model_dewarp(curved_page, shrink=1.12)
+        assert_dewarp_result(base)
+        assert_dewarp_result(scaled)
+        assert base.success and scaled.success
+        assert scaled.diagnostics["shrink"] == pytest.approx(1.12)
+        cx, cy = (W - 1) / 2.0, (H - 1) / 2.0
+        assert np.allclose(
+            scaled.grid[..., 0] - cx,
+            1.12 * (base.grid[..., 0] - cx),
+            rtol=1e-5,
+            atol=1e-3,
+        )
+        assert np.allclose(
+            scaled.grid[..., 1] - cy,
+            1.12 * (base.grid[..., 1] - cy),
+            rtol=1e-5,
+            atol=1e-3,
+        )
+
+    @needs_weights
+    def test_pipeline_forwards_shrink(self, curved_page):
+        res = dewarp_document(curved_page, method="model", shrink=1.12)
+        assert_dewarp_result(res)
+        assert res.success
+        assert res.diagnostics["shrink"] == pytest.approx(1.12)
+
+    @needs_weights
+    def test_does_not_mutate_input_or_mask(self, curved_page):
+        image_before = curved_page.copy()
+        mask = np.ones((H, W), np.bool_)
+        mask[:20, :] = False
+        mask_before = mask.copy()
+        res = dewarp_document(
+            curved_page,
+            method="model",
+            valid_mask=mask,
+            output_size=(320, 220),
+            shrink=1.05,
+        )
+        assert_dewarp_result(res)
+        assert res.success
+        assert np.array_equal(curved_page, image_before)
+        assert np.array_equal(mask, mask_before)
+
+    def test_all_false_mask_fails(self, curved_page):
+        res = dewarp_document(
+            curved_page, method="model", valid_mask=np.zeros((H, W), np.bool_)
+        )
+        assert_dewarp_result(res)
+        assert res.success is False
+        assert res.image is None
+        assert "valid_mask" in res.message
+
+    def test_tiny_image_returns_failure(self):
+        tiny = np.full((8, 8, 3), 255, np.uint8)
+        res = uvdoc.model_dewarp(tiny)
+        assert_dewarp_result(res)
+        assert res.success is False
+        assert res.image is None
+        assert res.message
+
+    @pytest.mark.parametrize("bad", [0, -1, float("nan"), float("inf"), True, "abc"])
+    def test_rejects_bad_shrink(self, curved_page, bad):
+        with pytest.raises(ValueError):
+            uvdoc.model_dewarp(curved_page, shrink=bad)
+
+    def test_import_does_not_load_onnxruntime(self):
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        code = (
+            "import sys; import core.dewarp.pipeline, core.dewarp.uvdoc; "
+            "assert 'onnxruntime' not in sys.modules, 'onnxruntime 被顶层导入'"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr

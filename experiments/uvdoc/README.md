@@ -66,9 +66,9 @@ py experiments/uvdoc/run_grid.py data/raw/2_pair_lite.jpg   # 只跑一张
 3. **图像版和网格版输入尺寸不同**：图像版 712x488，网格版 720x496，混用会静默出错，不报错但结果歪。
 4. **Windows 控制台 GBK**：脚本里打印中文表格要先 `sys.stdout.reconfigure(encoding="utf-8")`。
 
-## 还没做
+## 已接入与还没做
 
-- 没有正式接进 `core/dewarp/`。现在只验证了「能跑、有效、许可没问题」，
-  接入要按 `core/contracts.py` 的 `DewarpResult` 走，属于后续独立一步。
-- 没有在弯得厉害的样本上验证（`data/raw` 里六张纸都不算弯，网格偏移只有 5%–7%）。
+- 已正式接入 `core/dewarp/uvdoc.py`：`dewarp_document(..., method="model", shrink=1.0)`，
+  `shrink=1.12` 即上面的路线 E；权重缺失或 `onnxruntime` 未装时返回明确 failure，不伪造成功。
+- 还没做：没有在弯得厉害的样本上验证（`data/raw` 里六张纸都不算弯，网格偏移只有 5%–7%）。
   真要看效果，需要专门拍几张书脊、卷边的图。
