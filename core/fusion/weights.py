@@ -3,7 +3,7 @@
 import cv2 as cv
 import numpy as np
 
-from .illumination import smooth
+from .illumination import ramp, smooth
 from .quality import evaluate, structural_support
 
 FACTORS = ("shadow", "glare", "sharpness", "exposure")
@@ -11,12 +11,17 @@ FACTORS = ("shadow", "glare", "sharpness", "exposure")
 
 def normalize(raw, masks):
     safe = [
-        np.where(m & np.isfinite(x) & (x > 0), x, 0).astype(np.float32)
+        np.where(m & np.isfinite(x) & (x > 0), x, 0).astype(np.float32, copy=False)
         for x, m in zip(raw, masks, strict=True)
     ]
     total = np.zeros_like(safe[0], dtype=np.float64)
     for x in safe:
         total += x
+    fallback = total <= 1e-12
+    if not fallback.any():
+        for x in safe:
+            np.divide(x, total, dtype=np.float32, out=x)
+        return safe, fallback
     count = np.zeros_like(safe[0])
     for m in masks:
         count += m
@@ -33,7 +38,33 @@ def normalize(raw, masks):
     return weights, fallback
 
 
-def combine(images, masks, maps, factors=FACTORS):
+def _robust(weights, maps, grays, reference):
+    """Reweight in place only on owned maps. A strict majority is a weighted median."""
+    d = maps[reference]
+    gate = (
+        ramp(weights[reference], 0.5, 0.75)
+        * d["glare"]
+        * d["shadow"]
+        * d["photometric_sharpness"]
+        * ramp(d["score"], 1, 5)
+    )
+    if not gate.any():
+        return
+    total = weights[reference].copy()
+    for i, w in enumerate(weights):
+        if i == reference:
+            continue
+        similar = 1 - ramp(cv.absdiff(d["background"], maps[i]["background"]), 10, 32)
+        err = cv.absdiff(grays[i], grays[reference])
+        w *= 1 - gate * similar * (1 - 20 / np.maximum(err, 20))
+        total += w
+    # Outside the gate leave M4 weights untouched, including all-invalid pixels.
+    total[gate == 0] = 1
+    for w in weights:
+        w /= total
+
+
+def combine(images, masks, maps, factors=FACTORS, *, grays=None, reference=0):
     raw = []
     for d, m in zip(maps, masks, strict=True):
         x = m.astype(np.float32)
@@ -41,6 +72,8 @@ def combine(images, masks, maps, factors=FACTORS):
             x *= d[k]
         raw.append(smooth(x, m, 2))
     w, fallback = normalize(raw, masks)
+    if grays is not None:
+        _robust(w, maps, grays, reference)
     result = np.zeros(images[0].shape, np.float32)
     for a, p in zip(images, w, strict=True):
         result += cv.multiply(a, cv.merge([p] * 3), dtype=cv.CV_32F)
@@ -48,17 +81,19 @@ def combine(images, masks, maps, factors=FACTORS):
 
 
 def adaptive(images, masks, reference=0):
-    maps = evaluate(images, masks)
+    grays = [cv.cvtColor(a, cv.COLOR_BGR2GRAY).astype(np.float32) for a in images]
+    maps = evaluate(images, masks, grays=grays)
     # Do not let a blurred or glared anchor veto better observed strokes.
     trust = (1 - maps[reference]["texture_loss"]) * maps[reference]["glare"]
     for d, confidence in zip(
-        maps, structural_support(images, masks, reference), strict=True
+        maps, structural_support(images, masks, reference, grays=grays), strict=True
     ):
         confidence = 1 - trust * (1 - confidence)
         d["structure"] = confidence
         d["photometric_sharpness"] = d["sharpness"]
         d["sharpness"] = confidence * d["sharpness"]
-    image, w, fallback = combine(images, masks, maps)
+    image, w, fallback = combine(images, masks, maps, grays=grays, reference=reference)
+    del grays
     valid = np.logical_or.reduce(masks)
 
     def all_sources(fn):
@@ -119,7 +154,25 @@ def adaptive(images, masks, reference=0):
     reasons["conflict"] = (
         smooth((maximum - minimum > 85).astype(np.float32), valid, 3) > 0.20
     )
-    bad = np.logical_or.reduce(list(reasons.values()))
+    # Conflict can flag a single recoverable outlier. Keep it visible without
+    # claiming that all observations were lost.
+    count = np.zeros(valid.shape, np.uint8)
+    weak = valid.copy()
+    for d, m in zip(maps, masks):
+        count += (
+            m
+            & (d["glare"] > 0.45)
+            & (d["shadow"] > 0.4)
+            & (d["photometric_sharpness"] > 0.4)
+            & (d["exposure"] > 0.3)
+            & ~d["blur"]
+        )
+        weak &= ~m | (d["score"] < 2.2)
+    density = cv.boxFilter(reasons["blur"].astype(np.float32), -1, (15, 15))
+    reasons["local_blur"] = (density > 0.40) & weak
+    concentrated = np.maximum.reduce(w) > 0.92
+    uncertain = reasons["conflict"] | (count == 0) | concentrated
+    bad = np.logical_or.reduce([x for k, x in reasons.items() if k != "conflict"])
     return (
         image,
         valid,
@@ -128,7 +181,10 @@ def adaptive(images, masks, reference=0):
         {
             "quality": maps,
             "risk": reasons,
-            "unreliable_mask": "absolute risk or no source; retain observed blend",
-            "weight_maps": "adaptive product",
+            "trusted_count": count,
+            "uncertain_mask": uncertain,
+            "concentrated": concentrated,
+            "unreliable_mask": "absolute risk or no source; conflict alone is uncertainty",
+            "weight_maps": "normalized robust linear coefficients on aligned BGR",
         },
     )

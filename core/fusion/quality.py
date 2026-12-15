@@ -6,8 +6,9 @@ import numpy as np
 from .illumination import background, ramp, smooth, smoother
 
 
-def measure(a, m):
-    g = cv.cvtColor(a, cv.COLOR_BGR2GRAY).astype(np.float32)
+def measure(a, m, g=None):
+    if g is None:
+        g = cv.cvtColor(a, cv.COLOR_BGR2GRAY).astype(np.float32)
     bg = background(g, m)
     # All derivative stencils must be contained in the valid area.
     inner = cv.erode(m.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
@@ -34,8 +35,11 @@ def measure(a, m):
     }
 
 
-def evaluate(images, masks):
-    maps = [measure(a, m) for a, m in zip(images, masks, strict=True)]
+def evaluate(images, masks, *, grays=None):
+    maps = [
+        measure(a, m, None if grays is None else grays[i])
+        for i, (a, m) in enumerate(zip(images, masks, strict=True))
+    ]
 
     def peak(key):
         return np.maximum.reduce([np.where(m, d[key], 0) for d, m in zip(maps, masks)])
@@ -83,25 +87,29 @@ def evaluate(images, masks):
     return maps
 
 
-def structural_support(images, masks, reference=0):
+def structural_support(images, masks, reference=0, *, grays=None):
     """High-pass correlation is insensitive to offsets and positive gain.
     Do not penalize missing texture, clipped paper or masked neighbourhoods.
     """
 
-    def residual(a):
-        g = cv.cvtColor(a, cv.COLOR_BGR2GRAY).astype(np.float32)
+    def residual(i):
+        g = (
+            grays[i]
+            if grays is not None
+            else cv.cvtColor(images[i], cv.COLOR_BGR2GRAY).astype(np.float32)
+        )
         return g - cv.GaussianBlur(g, (0, 0), 2)
 
     def mean(x):
         return cv.boxFilter(x, -1, (17, 17))
 
-    ref = residual(images[reference])
+    ref = residual(reference)
     power = mean(ref * ref)
     for i, (a, m) in enumerate(zip(images, masks, strict=True)):
         if i == reference:
             yield np.ones_like(power)
             continue
-        r = residual(a)
+        r = residual(i)
         q = mean(r * r)
         corr = mean(ref * r) / np.sqrt(power * q + 1)
         safe = cv.erode(
