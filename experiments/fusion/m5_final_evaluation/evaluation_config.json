@@ -1,0 +1,32 @@
+{
+  "packages": {
+    "rapidocr-onnxruntime": "1.2.3",
+    "onnxruntime": "1.32.0",
+    "rapidfuzz": "3.14.7",
+    "numpy": "2.5.5",
+    "opencv-python": "5.1.0.95"
+  },
+  "files": {
+    "config.yaml": "a61ac7c6f753b9840ae77306f31a4845788c530d8ebe950f0c5476e30b984917",
+    "ch_PP-OCRv3_det_infer.onnx": "3439588c030faea393a54515f51e983d8e155b19a2e8aba7891934c1cf0de526",
+    "ch_PP-OCRv3_rec_infer.onnx": "897a3ededb38fee0dae2c1ccee38241f37df202c9509e3abca02e9217c5ee615",
+    "ch_ppocr_mobile_v2.0_cls_infer.onnx": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"
+  },
+  "threads": [
+    4,
+    1
+  ],
+  "page": [
+    960,
+    1358
+  ],
+  "direction": "upright annotated page corners, default line classifier",
+  "geometry": "four points in first input, corresponding physical page, 1200 long side except native scanner B",
+  "primary": "raw, separate enhanced sensitivity; B native gray",
+  "normalization": "NFC and remove whitespace, case/punctuation unchanged",
+  "failures": "empty prediction; count all deletions",
+  "reading": "partition by manually defined print blocks and box centers; top to bottom, left to right per row; unassignable in-page boxes included as insertions; unverified embedded image excluded",
+  "benchmark": "T02 fixed before test, warm then 5 per A-G",
+  "reference": "index 0 vs highest input score (common.recommendation), ties first",
+  "risk": "mask evaluation in rectified page, nearest; include source-free; T05 polygon annotation independent of algorithm"
+}
