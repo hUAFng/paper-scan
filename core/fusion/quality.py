@@ -3,7 +3,7 @@
 import cv2 as cv
 import numpy as np
 
-from .illumination import background, ramp, smooth
+from .illumination import background, ramp, smooth, smoother
 
 
 def measure(a, m):
@@ -14,20 +14,23 @@ def measure(a, m):
     x = cv.GaussianBlur(g, (3, 3), 0.8)
     grad = cv.magnitude(cv.Sobel(x, -1, 1, 0), cv.Sobel(x, -1, 0, 1)) / 8
     lap = np.abs(cv.Laplacian(g, -1))
-    noise = smooth(np.minimum(lap, 10), inner, 4)
-    energy = smooth(grad, inner, 4)
-    detail = smooth(np.minimum(lap, 100), inner, 4)
-    contrast = smooth(np.abs(g - bg), m, 4)
+    interior = smoother(inner, 4)
+    paper = smoother(m, 4)
+    highlights = smoother(m, 3)
+    noise = interior(np.minimum(lap, 10))
+    energy = interior(grad)
+    detail = interior(np.minimum(lap, 100))
+    contrast = paper(cv.absdiff(g, bg))
     score = (energy + 0.25 * detail) / (1 + 0.04 * noise)
-    clip = smooth((a.min(2) >= 252).astype(np.float32), m, 3)
+    clip = highlights(cv.inRange(a, (252, 252, 252), (255, 255, 255)) > 0)
     return {
         "background": bg,
-        "brightness": smooth(g, m, 4),
+        "brightness": paper(g),
         "contrast": contrast,
         "score": score,
         "clip": clip,
         "blur": m & (contrast > 4) & (energy > 0.4) & (detail < 0.48 * energy),
-        "saturation": smooth((a.max(2) >= 254).astype(np.float32), m, 3),
+        "saturation": highlights(cv.inRange(a, (0, 0, 0), (253, 253, 253)) == 0),
     }
 
 
@@ -42,9 +45,11 @@ def evaluate(images, masks):
     low = np.minimum.reduce(
         [np.where(m, d["brightness"], 255) for d, m in zip(maps, masks)]
     )
+    texture = ramp(top, 1, 5)
+    contrast_gate = ramp(best, 4, 14)
     for d, m in zip(maps, masks):
-        loss = ramp((top - d["score"]) / (top + 1), 0.08, 0.65) * ramp(top, 1, 5)
-        fade = ramp((best - d["contrast"]) / (best + 3), 0.12, 0.8) * ramp(best, 4, 14)
+        loss = ramp((top - d["score"]) / (top + 1), 0.08, 0.65) * texture
+        fade = ramp((best - d["contrast"]) / (best + 3), 0.12, 0.8) * contrast_gate
         excess = ramp(d["brightness"] - low, 8, 48)
         high = ramp(d["background"], 208, 251)
         glare = smooth(
@@ -76,3 +81,32 @@ def evaluate(images, masks):
             shadow=np.exp(-4 * shadow) * m,
         )
     return maps
+
+
+def structural_support(images, masks, reference=0):
+    """High-pass correlation is insensitive to offsets and positive gain.
+    Do not penalize missing texture, clipped paper or masked neighbourhoods.
+    """
+
+    def residual(a):
+        g = cv.cvtColor(a, cv.COLOR_BGR2GRAY).astype(np.float32)
+        return g - cv.GaussianBlur(g, (0, 0), 2)
+
+    def mean(x):
+        return cv.boxFilter(x, -1, (17, 17))
+
+    ref = residual(images[reference])
+    power = mean(ref * ref)
+    for i, (a, m) in enumerate(zip(images, masks, strict=True)):
+        if i == reference:
+            yield np.ones_like(power)
+            continue
+        r = residual(a)
+        q = mean(r * r)
+        corr = mean(ref * r) / np.sqrt(power * q + 1)
+        safe = cv.erode(
+            (m & masks[reference]).astype(np.uint8), np.ones((33, 33), np.uint8)
+        )
+        yield np.exp(
+            -3 * ramp(0.96 - corr, 0, 0.50) * ramp(np.minimum(q, power), 9, 64) * safe
+        )

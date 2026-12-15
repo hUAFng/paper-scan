@@ -4,17 +4,26 @@ import cv2 as cv
 import numpy as np
 
 
+def smoother(mask, sigma):
+    """Share one denominator across statistics with the same support."""
+    if mask.all():
+        return lambda x: cv.GaussianBlur(np.asarray(x, dtype=np.float32), (0, 0), sigma)
+    denominator = cv.GaussianBlur(mask.astype(np.float32), (0, 0), sigma)
+    np.maximum(denominator, 1e-6, out=denominator)
+
+    def apply(x):
+        blurred = cv.GaussianBlur(
+            np.where(mask, x, 0).astype(np.float32, copy=False), (0, 0), sigma
+        )
+        blurred /= denominator
+        blurred[~mask] = 0
+        return blurred
+
+    return apply
+
+
 def smooth(x, mask, sigma):
-    m = mask.astype(np.float32)
-
-    def blur(a):
-        return cv.GaussianBlur(a, (0, 0), sigma)
-
-    return np.where(
-        mask,
-        blur(np.where(mask, x, 0).astype(np.float32)) / np.maximum(blur(m), 1e-6),
-        0,
-    )
+    return smoother(mask, sigma)(x)
 
 
 def background(gray, mask):

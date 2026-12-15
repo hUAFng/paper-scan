@@ -100,7 +100,7 @@ def fuse_documents(
         return fail("fewer than two reliable frames")
     t = perf_counter()
     if method == "weighted":
-        image, valid, weights, bad, extra = adaptive(aligned, flags)
+        image, valid, weights, bad, extra = adaptive(aligned, flags, ids.index(idx))
         diag.update(extra)
     else:
         image, valid, weights = blend(aligned, flags, method)
