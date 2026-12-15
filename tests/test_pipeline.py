@@ -34,8 +34,8 @@ def page():
 
 
 class TestDewarpPlaceholder:
-    def test_returns_not_implemented(self, page):
-        res = dewarp_document(page)
+    def test_model_returns_not_implemented(self, page):
+        res = dewarp_document(page, method="model")
         assert res.success is False
         assert res.image is None
         assert res.message.startswith(NOT_IMPLEMENTED)
