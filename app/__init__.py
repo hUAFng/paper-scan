@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from core.const import DELIVER_LONG
-from core.scan import run_pipeline
+from core.scan import PipelineFailure, run_pipeline
 
 IMAGE_SUFFIXES: frozenset[str] = frozenset(
     {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
@@ -31,12 +31,12 @@ def md5_hex(img: np.ndarray) -> str:
     return hashlib.md5(img.tobytes()).hexdigest()[:12]
 
 
-def iter_inputs(target: Path) -> tuple[list[Path], int]:
+def iter_inputs(target: Path, limit: int | None = MAX_FILES) -> tuple[list[Path], int]:
     """枚举输入。
 
-    单文件 -> ([该文件], 0)。目录 -> 根下图片按名称码点序排序取前 5 张，
-    第二项为被忽略的张数。目录不存在抛 FileNotFoundError；0 张图片抛 ValueError。
-    不递归、不进子目录。
+    单文件 -> ([该文件], 0)。目录 -> 根下图片按名称码点序排序取前 limit 张
+    （limit=None 表示全部），第二项为被忽略的张数。目录不存在抛 FileNotFoundError；
+    0 张图片抛 ValueError。不递归、不进子目录。
     """
     target = Path(target)
     if target.is_file():
@@ -50,15 +50,17 @@ def iter_inputs(target: Path) -> tuple[list[Path], int]:
     )
     if not files:
         raise ValueError(f"目录里没有图片：{target}")
-    selected = files[:MAX_FILES]
+    selected = files if limit is None else files[:limit]
     return selected, len(files) - len(selected)
 
 
-def scan_one(path: Path) -> tuple[np.ndarray | None, dict]:
-    """调用固定参数的流水线。
+def scan_one(
+    path: Path, *, dewarp: str | None = None, shrink: float = 1.0
+) -> tuple[np.ndarray | None, dict]:
+    """调用固定参数的流水线（dewarp 默认关闭，保持原流程不变）。
 
     成功 -> (img, info)。失败 -> (None, info)，并写入 info["error"]
-    （"detect" | "decode" | "io"）与人读的 info["error_detail"]。
+    （"detect" | "decode" | "dewarp" | "io"）与人读的 info["error_detail"]。
     SystemExit 继承自 BaseException，必须先于 Exception 捕获。
     """
     info: dict = {}
@@ -72,11 +74,17 @@ def scan_one(path: Path) -> tuple[np.ndarray | None, dict]:
             k=K,
             auto=True,
             info=info,
+            dewarp=dewarp,
+            dewarp_shrink=shrink,
         )
         return img, info
     except SystemExit:
         info["error"] = "detect"
         info["error_detail"] = "找不到可信四角（自动找边失败）"
+        return None, info
+    except PipelineFailure as exc:
+        info["error"] = exc.reason
+        info["error_detail"] = exc.detail
         return None, info
     except FileNotFoundError as exc:
         info["error"] = "decode"
@@ -115,6 +123,8 @@ def build_meta(path: Path, img: np.ndarray, info: dict) -> dict:
     }
     if "detect" in info:
         meta["detect"] = info["detect"]
+    if "dewarp" in info:
+        meta["dewarp"] = info["dewarp"]
     return meta
 
 

@@ -33,17 +33,29 @@ def page():
     return img
 
 
-class TestDewarpPlaceholder:
-    def test_returns_not_implemented(self, page):
-        res = dewarp_document(page)
+class TestDewarpEntry:
+    def test_unknown_method_returns_not_implemented(self, page):
+        res = dewarp_document(page, method="no-such-method")
         assert res.success is False
         assert res.image is None
         assert res.message.startswith(NOT_IMPLEMENTED)
+        assert "no-such-method" in res.message
         assert_dewarp_result(res)          # 占位对象本身必须是合法契约对象
 
+    def test_model_no_longer_placeholder(self, page):
+        res = dewarp_document(page, method="model")
+        assert_dewarp_result(res)
+        assert not res.message.startswith(NOT_IMPLEMENTED)
+        if res.success:
+            assert res.image is not None
+            assert res.diagnostics["method"] == "model"
+        else:
+            assert res.image is None
+            assert res.message
+
     def test_method_and_diagnostics_recorded(self, page):
-        res = dewarp_document(page, method="model", output_size=(600, 800))
-        assert "model" in res.message
+        res = dewarp_document(page, method="no-such-method", output_size=(600, 800))
+        assert "no-such-method" in res.message
         assert res.diagnostics["image_shape"] == [200, 300, 3]
         assert res.diagnostics["output_size"] == (600, 800)
 

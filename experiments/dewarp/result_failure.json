@@ -1,0 +1,206 @@
+{
+  "generated_by": "experiments/dewarp/run_visualize.py",
+  "seed": 20261216,
+  "elapsed_unit": "ms",
+  "model_weights_present": true,
+  "methods": [
+    "traditional",
+    "model"
+  ],
+  "note": "合成失败案例由固定种子确定性生成，输入与对比图保存在 experiments/dewarp/out_viz/（PNG 已被 .gitignore 忽略）；success / message / elapsed_ms 均为本次实测结果。",
+  "rows": [
+    {
+      "case": "fold_crease",
+      "failure_type": "折叠/折痕",
+      "description": "高 1000 × 宽 800 的合成文字页（9 行印刷文字），沿 x≈53% 处竖直折痕，右半页相对左半页纵向错位 24px，折痕附近叠加暗带阴影与高光折线。",
+      "seed": 20261216,
+      "image_shape": [
+        1000,
+        800,
+        3
+      ],
+      "method": "traditional",
+      "success": true,
+      "message": "ok: 9 text lines, degree=3, max_shift=40.77px",
+      "elapsed_ms": 39.53,
+      "wall_ms": 39.55,
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 9,
+        "curve_degree": 3,
+        "max_abs_shift_px": 40.77485623899805,
+        "shift_clamped": false,
+        "valid_ratio": 0.98924875,
+        "image_shape": [
+          1000,
+          800,
+          3
+        ],
+        "output_size": [
+          800,
+          1000
+        ]
+      }
+    },
+    {
+      "case": "fold_crease",
+      "failure_type": "折叠/折痕",
+      "description": "高 1000 × 宽 800 的合成文字页（9 行印刷文字），沿 x≈53% 处竖直折痕，右半页相对左半页纵向错位 24px，折痕附近叠加暗带阴影与高光折线。",
+      "seed": 20261216,
+      "image_shape": [
+        1000,
+        800,
+        3
+      ],
+      "method": "model",
+      "success": true,
+      "message": "ok: model=uvdoc-grid shrink=1 output=800x1000 valid_ratio=1.000",
+      "elapsed_ms": 82.12,
+      "wall_ms": 82.42,
+      "diagnostics": {
+        "method": "model",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1000,
+          800,
+          3
+        ],
+        "output_size": [
+          800,
+          1000
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.05305589362978935,
+        "runtime": "onnxruntime 1.32.0"
+      }
+    },
+    {
+      "case": "severe_occlusion",
+      "failure_type": "严重遮挡",
+      "description": "高 1000 × 宽 800 的合成文字页（9 行印刷文字），中央覆盖近黑色大矩形（x 12%–88%，y 17%–86%），遮住第 2–9 行文字，只留顶部 1 行完整文字。",
+      "seed": 20261217,
+      "image_shape": [
+        1000,
+        800,
+        3
+      ],
+      "method": "traditional",
+      "success": false,
+      "message": "检测到的文字行不足：1 < 3，无法估计弯曲趋势",
+      "elapsed_ms": 9.6,
+      "wall_ms": 10.0,
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 1,
+        "image_shape": [
+          1000,
+          800,
+          3
+        ],
+        "output_size": [
+          800,
+          1000
+        ]
+      }
+    },
+    {
+      "case": "severe_occlusion",
+      "failure_type": "严重遮挡",
+      "description": "高 1000 × 宽 800 的合成文字页（9 行印刷文字），中央覆盖近黑色大矩形（x 12%–88%，y 17%–86%），遮住第 2–9 行文字，只留顶部 1 行完整文字。",
+      "seed": 20261217,
+      "image_shape": [
+        1000,
+        800,
+        3
+      ],
+      "method": "model",
+      "success": true,
+      "message": "ok: model=uvdoc-grid shrink=1 output=800x1000 valid_ratio=1.000",
+      "elapsed_ms": 81.81,
+      "wall_ms": 82.15,
+      "diagnostics": {
+        "method": "model",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1000,
+          800,
+          3
+        ],
+        "output_size": [
+          800,
+          1000
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.06965775787830353,
+        "runtime": "onnxruntime 1.32.0"
+      }
+    },
+    {
+      "case": "insufficient_texture",
+      "failure_type": "纹理不足",
+      "description": "高 1000 × 宽 800 的近乎空白合成纸面：轻微亮度梯度 + 固定种子噪声，只有一个很淡的短词，缺少可检测的文字行纹理。",
+      "seed": 20261218,
+      "image_shape": [
+        1000,
+        800,
+        3
+      ],
+      "method": "traditional",
+      "success": false,
+      "message": "检测到的文字行不足：1 < 3，无法估计弯曲趋势",
+      "elapsed_ms": 9.18,
+      "wall_ms": 9.21,
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 1,
+        "image_shape": [
+          1000,
+          800,
+          3
+        ],
+        "output_size": [
+          800,
+          1000
+        ]
+      }
+    },
+    {
+      "case": "insufficient_texture",
+      "failure_type": "纹理不足",
+      "description": "高 1000 × 宽 800 的近乎空白合成纸面：轻微亮度梯度 + 固定种子噪声，只有一个很淡的短词，缺少可检测的文字行纹理。",
+      "seed": 20261218,
+      "image_shape": [
+        1000,
+        800,
+        3
+      ],
+      "method": "model",
+      "success": true,
+      "message": "ok: model=uvdoc-grid shrink=1 output=800x1000 valid_ratio=1.000",
+      "elapsed_ms": 88.08,
+      "wall_ms": 88.42,
+      "diagnostics": {
+        "method": "model",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1000,
+          800,
+          3
+        ],
+        "output_size": [
+          800,
+          1000
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.08088225871324539,
+        "runtime": "onnxruntime 1.32.0"
+      }
+    }
+  ]
+}

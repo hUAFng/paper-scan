@@ -66,4 +66,4 @@ AGPL 系许可对分发方式有传染性要求，商用风险比前两个大。
 4. 输入尺寸/归一化/颜色顺序 —— 720x496、RGB、`[0,1]`、NCHW；**与图像版的 712x488 不同，别混用。**
 
 第 4 条一旦确定，写进 `core/contracts.py` 的 diagnostics 或单独的参数文件，不要散在代码里。
-目前这四条参数写在 `experiments/uvdoc/run_grid.py` 顶部，正式接入 `core/dewarp/` 时再迁。
+这四条参数已迁至 `core/dewarp/uvdoc.py` 顶部常量，并随每次调用写入 `DewarpResult.diagnostics`（`model_input_size` / `model_grid_size` / `runtime` 等）；`experiments/uvdoc/run_grid.py` 保留实验副本。

@@ -18,6 +18,14 @@ except ImportError:
                        CONTRAST_GAMMA, SHARP_SIGMA, SHARP_AMOUNT)
 
 
+class PipelineFailure(Exception):
+    """流水线的可选阶段失败：reason 写入 info['error']，detail 给人看。"""
+
+    def __init__(self, reason, detail):
+        super().__init__(detail)
+        self.reason = reason
+        self.detail = detail
+
 
 def load_and_resize(path, width=800, color=False):
     """width 指的是缩放后的横边限度点"""
@@ -249,11 +257,13 @@ def sharpness(gray, ref_long=640):
     }
 
 def run_pipeline(path, corners=None, width=1440, out_long=None, mode='gray', k=3, gamma=COLOR_GAMMA,
-                 auto=False, info=None):
+                 auto=False, info=None, dewarp=None, dewarp_shrink=1.0):
     """corners 为归一化坐标 [0,1]；out_long 为输出长边，交付图统一传 DELIVER_LONG。
     out_long=None 表示不重采样（原生尺寸），只用于预览。
-    取角优先级：corners 显式给出 > auto 自动找边 > 弹窗手点（auto=False 且无 corners）。"""
-    img = load_and_resize(path, width, color=(mode=="color"))
+    取角优先级：corners 显式给出 > auto 自动找边 > 弹窗手点（auto=False 且无 corners）。
+    dewarp=None 保持原流水线；"traditional" / "model" 在透视校正之后、增强之前展平。
+    dewarp_shrink 仅透传给 method="model"（>1 外扩采样）。"""
+    img = load_and_resize(path, width, color=(mode=="color") or dewarp is not None)
 
     detect = None
     if corners is not None:
@@ -306,11 +316,30 @@ def run_pipeline(path, corners=None, width=1440, out_long=None, mode='gray', k=3
 
     img = warp(img, quad,out_long)
 
+    if dewarp is not None:
+        from .dewarp.pipeline import dewarp_document
+
+        res = dewarp_document(img, method=dewarp, shrink=dewarp_shrink)
+        if info is not None:
+            info["dewarp"] = {
+                "method": dewarp,
+                "shrink": float(dewarp_shrink),
+                "success": res.success,
+                "message": res.message,
+                "elapsed_ms": res.elapsed_ms,
+                "diagnostics": res.diagnostics,
+            }
+        if not res.success:
+            raise PipelineFailure("dewarp", f"展平失败：{res.message}")
+        img = res.image
+
     if mode == 'color':
         if k != 3:
             print("note: color 档不使用 --k，已忽略", file=sys.stderr)
         return enhance_color(img,gamma=gamma)
     else:
+        if img.ndim == 3:
+            img = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         return denoise(enhance(img, mode=mode), k)
 
 def main(argv=None):

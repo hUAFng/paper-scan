@@ -1,0 +1,2380 @@
+{
+  "generated_by": "experiments/dewarp/run_compare.py",
+  "experiment": "E01 曲面展平四路对比",
+  "seed": 20261216,
+  "elapsed_unit": "ms",
+  "output_size_format": "[width, height]",
+  "input_shape_format": "[height, width, channels]",
+  "input_resolution": {
+    "convention": "沿用 app.scan_one 口径：core.scan.load_and_resize(path, width=1440, color=True) 长边封顶 1440 px、不放大",
+    "long_edge_cap": 1440,
+    "real_loader": "core.scan.load_and_resize(path, width=1440, color=True)",
+    "synthetic_shape_hw": [
+      1440,
+      1080
+    ]
+  },
+  "synthetic": {
+    "id": "synth_curl",
+    "seed": 20261216,
+    "shape_hw": [
+      1440,
+      1080
+    ],
+    "page_rect_xyxy": [
+      100,
+      140,
+      980,
+      1300
+    ],
+    "lines": 10,
+    "points_per_line": 21,
+    "amplitude_px": 34.0,
+    "description": "1080×1440 纸面合成图：平直文字行经已知纵向位移场 shift(x,y)=34*sin(pi*u)*(0.78+0.44*v)*fade_y 前向映射后生成弯曲输入，四边位移为 0（fade 在页面上下 5% 过渡），再叠加固定种子亮度梯度与噪声；真值基线点 = 平直基线上的 21 个采样点经同一前向位移得到，位于输入图像素坐标。"
+  },
+  "repeats": 5,
+  "timing_note": "耗时均为墙钟毫秒，每路重复 5 次取中位数（summarize_times）；模型首次加载单独在预热调用中记录一次（model_first_load，墙钟含 onnxruntime 懒导入与会话加载，diagnostics.model_load_ms 仅会话加载），之后 5 次重复均为 onnxruntime 会话缓存命中，因此表中模型耗时不包含首次加载。",
+  "model_first_load": {
+    "image": "1_grid.jpg",
+    "method": "model_shrink_1.0",
+    "success": true,
+    "message": "ok: model=uvdoc-grid shrink=1 output=1080x1440 valid_ratio=1.000",
+    "wall_ms": 2441.91,
+    "elapsed_ms": 2440.78,
+    "model_load_ms": 128.8196000023163,
+    "session_cached": false,
+    "note": "进程内首次调用 UVDoc 的墙钟耗时，包含 onnxruntime 懒导入与会话加载；diagnostics.model_load_ms 仅计会话加载。后续 5 次重复均为缓存命中"
+  },
+  "straightness_note": "直线度定义复用 evaluation.dewarp_metrics.lines_straightness（PCA/总体最小二乘拟合后的垂直距离 RMS / 输出图高度）；真图无人工基线真值，一律 N/A；合成图用脚本已知真值点并映射到各方法输出。",
+  "cer_note": "当前环境无 OCR 引擎和人工参考文本，所有行 CER 写 N/A；接口保留在 _cer_or_na / evaluation.dewarp_metrics.compute_cer，具备参考文本与识别文本后可直接计算。",
+  "environment": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "cpu_count": 20,
+    "versions": {
+      "python": "3.13.0",
+      "cv2": "5.1.0",
+      "numpy": "2.5.5",
+      "onnxruntime": "1.32.0"
+    },
+    "model_weights_present": true
+  },
+  "rows": [
+    {
+      "image": "1_grid.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "original",
+      "label": "A 原图",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: 原图直通（未处理）",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 0.0010000003385357559,
+        "mean": 0.0014000012015458196,
+        "min": 0.000800002453615889,
+        "max": 0.0031999989005271345,
+        "samples": [
+          0.003,
+          0.001,
+          0.001,
+          0.001,
+          0.001
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ]
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_grid.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "perspective",
+      "label": "B 平面透视校正",
+      "success": false,
+      "output_size": null,
+      "valid_ratio": null,
+      "message": "detect_page 未检测到有效纸张四角（status=insufficient，既有拒识情况）",
+      "failure_attribution": "原图拒识：quad.detect_page status=insufficient（detect_page 未检测到有效纸张四角（status=insufficient，既有拒识情况））",
+      "timing_ms": {
+        "median": 47.68619999958901,
+        "mean": 50.023619999410585,
+        "min": 43.33330000008573,
+        "max": 66.5923999986262,
+        "samples": [
+          66.592,
+          43.333,
+          44.186,
+          47.686,
+          48.321
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "detect_status": "insufficient",
+        "clusters": 4,
+        "candidates": 1,
+        "score": null
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 0
+    },
+    {
+      "image": "1_grid.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "traditional",
+      "label": "C 传统展平",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 0.9435120884773662,
+      "message": "ok: 8 text lines, degree=3, max_shift=503.65px",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 96.66859999924782,
+        "mean": 96.85758000050555,
+        "min": 94.7998000010557,
+        "max": 99.31950000100187,
+        "samples": [
+          97.155,
+          96.345,
+          94.8,
+          99.32,
+          96.669
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 8,
+        "curve_degree": 3,
+        "max_abs_shift_px": 503.65,
+        "shift_clamped": true,
+        "valid_ratio": 0.9435120884773662,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_grid.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "model_shrink_1.0",
+      "label": "D 模型展平 shrink=1.0",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: model=uvdoc-grid shrink=1 output=1080x1440 valid_ratio=1.000",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 140.5123000004096,
+        "mean": 139.63698000006843,
+        "min": 132.56389999878593,
+        "max": 144.97660000051837,
+        "samples": [
+          141.32,
+          140.512,
+          144.977,
+          138.812,
+          132.564
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.24231432378292084,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_grid.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "model_shrink_1.12",
+      "label": "D 模型展平 shrink=1.12",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 0.9699665637860082,
+      "message": "ok: model=uvdoc-grid shrink=1.12 output=1080x1440 valid_ratio=0.970",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 128.6800999987463,
+        "mean": 127.99248000083026,
+        "min": 119.03770000208169,
+        "max": 137.75890000033542,
+        "samples": [
+          129.871,
+          119.038,
+          137.759,
+          128.68,
+          124.615
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 0.9699665637860082,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "shrink": 1.12,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.24231432378292084,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shadow.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "original",
+      "label": "A 原图",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: 原图直通（未处理）",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 0.0010999974620062858,
+        "mean": 0.0014999983250163496,
+        "min": 0.0008999995770864189,
+        "max": 0.0034999975468963385,
+        "samples": [
+          0.003,
+          0.001,
+          0.001,
+          0.001,
+          0.001
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ]
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shadow.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "perspective",
+      "label": "B 平面透视校正",
+      "success": true,
+      "output_size": [
+        938,
+        1211
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: detect_page + scan.warp",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 48.37920000136364,
+        "mean": 50.23120000041672,
+        "min": 46.1420999999973,
+        "max": 54.696399998647394,
+        "samples": [
+          46.142,
+          54.678,
+          54.696,
+          47.261,
+          48.379
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "detect_status": "ok",
+        "clusters": 5,
+        "candidates": 6,
+        "score": 0.7698673847095823,
+        "valid_ratio": 1.0
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shadow.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "traditional",
+      "label": "C 传统展平",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 0.996014017489712,
+      "message": "ok: 37 text lines, degree=3, max_shift=79.39px",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 101.55229999872972,
+        "mean": 100.98158000037074,
+        "min": 91.99330000046757,
+        "max": 108.36030000064056,
+        "samples": [
+          107.589,
+          95.413,
+          101.552,
+          108.36,
+          91.993
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 37,
+        "curve_degree": 3,
+        "max_abs_shift_px": 79.3925435608567,
+        "shift_clamped": false,
+        "valid_ratio": 0.996014017489712,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shadow.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "model_shrink_1.0",
+      "label": "D 模型展平 shrink=1.0",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: model=uvdoc-grid shrink=1 output=1080x1440 valid_ratio=1.000",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 125.85010000111652,
+        "mean": 126.85630000123638,
+        "min": 110.87070000212407,
+        "max": 141.4785999986634,
+        "samples": [
+          137.169,
+          110.871,
+          118.913,
+          125.85,
+          141.479
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.1035432294011116,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shadow.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "model_shrink_1.12",
+      "label": "D 模型展平 shrink=1.12",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 0.9750913065843622,
+      "message": "ok: model=uvdoc-grid shrink=1.12 output=1080x1440 valid_ratio=0.975",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 135.31700000021374,
+        "mean": 133.22246000097948,
+        "min": 115.87820000204374,
+        "max": 143.2466000005661,
+        "samples": [
+          137.971,
+          135.317,
+          133.7,
+          143.247,
+          115.878
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 0.9750913065843622,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "shrink": 1.12,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.1035432294011116,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "original",
+      "label": "A 原图",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: 原图直通（未处理）",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 0.0013000026228837669,
+        "mean": 0.001960000372491777,
+        "min": 0.0008999995770864189,
+        "max": 0.004099998477613553,
+        "samples": [
+          0.004,
+          0.002,
+          0.001,
+          0.001,
+          0.001
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ]
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "perspective",
+      "label": "B 平面透视校正",
+      "success": true,
+      "output_size": [
+        1356,
+        786
+      ],
+      "valid_ratio": 0.999999061751747,
+      "message": "ok: detect_page + scan.warp",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 53.992199998901924,
+        "mean": 54.84814000010374,
+        "min": 52.43069999778527,
+        "max": 58.549900000798516,
+        "samples": [
+          52.431,
+          58.55,
+          56.329,
+          53.992,
+          52.939
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "detect_status": "ok",
+        "clusters": 4,
+        "candidates": 4,
+        "score": 0.9520440754144449,
+        "valid_ratio": 0.999999061751747
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "traditional",
+      "label": "C 传统展平",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 0.92365033436214,
+      "message": "ok: 28 text lines, degree=3, max_shift=191.57px",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 105.31379999883939,
+        "mean": 102.3592199999257,
+        "min": 87.9927999994834,
+        "max": 116.53890000161482,
+        "samples": [
+          109.678,
+          105.314,
+          116.539,
+          92.272,
+          87.993
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 28,
+        "curve_degree": 3,
+        "max_abs_shift_px": 191.5731957757729,
+        "shift_clamped": false,
+        "valid_ratio": 0.92365033436214,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "model_shrink_1.0",
+      "label": "D 模型展平 shrink=1.0",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: model=uvdoc-grid shrink=1 output=1440x1080 valid_ratio=1.000",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 131.49440000051982,
+        "mean": 132.68732000069576,
+        "min": 123.23319999995874,
+        "max": 142.83550000254763,
+        "samples": [
+          123.233,
+          142.836,
+          131.494,
+          140.836,
+          125.037
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.1737017184495926,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "model_shrink_1.12",
+      "label": "D 模型展平 shrink=1.12",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 0.9917978395061728,
+      "message": "ok: model=uvdoc-grid shrink=1.12 output=1440x1080 valid_ratio=0.992",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 118.17899999732617,
+        "mean": 116.5675199990801,
+        "min": 111.72249999799533,
+        "max": 120.54469999930006,
+        "samples": [
+          119.85,
+          118.179,
+          111.722,
+          112.541,
+          120.545
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 0.9917978395061728,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ],
+        "shrink": 1.12,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.1737017184495926,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant_avg_light.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "original",
+      "label": "A 原图",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: 原图直通（未处理）",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 0.0008999995770864189,
+        "mean": 0.0014199998986441642,
+        "min": 0.0006000009307172149,
+        "max": 0.0038999969547148794,
+        "samples": [
+          0.004,
+          0.001,
+          0.001,
+          0.001,
+          0.001
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ]
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant_avg_light.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "perspective",
+      "label": "B 平面透视校正",
+      "success": true,
+      "output_size": [
+        856,
+        585
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: detect_page + scan.warp",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 41.649999999208376,
+        "mean": 42.57096000001184,
+        "min": 38.82720000183326,
+        "max": 47.03499999959604,
+        "samples": [
+          40.562,
+          44.781,
+          38.827,
+          41.65,
+          47.035
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "detect_status": "ok",
+        "clusters": 5,
+        "candidates": 6,
+        "score": 0.9966511684737174,
+        "valid_ratio": 1.0
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant_avg_light.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "traditional",
+      "label": "C 传统展平",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 0.9988824588477366,
+      "message": "ok: 97 text lines, degree=3, max_shift=40.03px",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 107.60169999775826,
+        "mean": 106.75940000000992,
+        "min": 94.89960000064457,
+        "max": 114.49320000247099,
+        "samples": [
+          107.589,
+          114.493,
+          107.602,
+          109.214,
+          94.9
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 97,
+        "curve_degree": 3,
+        "max_abs_shift_px": 40.030786690055805,
+        "shift_clamped": false,
+        "valid_ratio": 0.9988824588477366,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant_avg_light.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "model_shrink_1.0",
+      "label": "D 模型展平 shrink=1.0",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: model=uvdoc-grid shrink=1 output=1440x1080 valid_ratio=1.000",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 120.66750000303728,
+        "mean": 118.40232000031392,
+        "min": 110.92789999747765,
+        "max": 122.40319999909843,
+        "samples": [
+          120.668,
+          110.928,
+          116.448,
+          122.403,
+          121.565
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.09881004691123962,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "1_shant_avg_light.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "model_shrink_1.12",
+      "label": "D 模型展平 shrink=1.12",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 0.9118299897119342,
+      "message": "ok: model=uvdoc-grid shrink=1.12 output=1440x1080 valid_ratio=0.912",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 115.83220000102301,
+        "mean": 116.53559999977006,
+        "min": 108.06560000128229,
+        "max": 123.41269999888027,
+        "samples": [
+          123.413,
+          121.834,
+          115.832,
+          113.533,
+          108.066
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 0.9118299897119342,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ],
+        "shrink": 1.12,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.09881004691123962,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "20261117-2034_raw.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "original",
+      "label": "A 原图",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: 原图直通（未处理）",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 0.0005999972927384079,
+        "mean": 0.0008399998478125781,
+        "min": 0.00039999940781854093,
+        "max": 0.0020000006770715117,
+        "samples": [
+          0.002,
+          0.001,
+          0.001,
+          0.0,
+          0.001
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ]
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "20261117-2034_raw.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "perspective",
+      "label": "B 平面透视校正",
+      "success": true,
+      "output_size": [
+        882,
+        1011
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: detect_page + scan.warp",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 39.35569999885047,
+        "mean": 39.48799999852781,
+        "min": 37.15399999782676,
+        "max": 42.286699997930555,
+        "samples": [
+          38.593,
+          40.051,
+          42.287,
+          39.356,
+          37.154
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "detect_status": "ok",
+        "clusters": 5,
+        "candidates": 6,
+        "score": 0.9168085250708542,
+        "valid_ratio": 1.0
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "20261117-2034_raw.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "traditional",
+      "label": "C 传统展平",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 0.9928272890946502,
+      "message": "ok: 20 text lines, degree=3, max_shift=58.20px",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 78.02680000168039,
+        "mean": 77.73616000049515,
+        "min": 72.04330000240589,
+        "max": 84.19750000030035,
+        "samples": [
+          84.198,
+          78.027,
+          72.043,
+          75.857,
+          78.556
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 20,
+        "curve_degree": 3,
+        "max_abs_shift_px": 58.20143165825326,
+        "shift_clamped": false,
+        "valid_ratio": 0.9928272890946502,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "20261117-2034_raw.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "model_shrink_1.0",
+      "label": "D 模型展平 shrink=1.0",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: model=uvdoc-grid shrink=1 output=1080x1440 valid_ratio=1.000",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 109.13499999878695,
+        "mean": 110.7224600003974,
+        "min": 107.23090000101365,
+        "max": 116.47979999906966,
+        "samples": [
+          109.135,
+          107.862,
+          112.905,
+          116.48,
+          107.231
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.12793239951133728,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "20261117-2034_raw.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "model_shrink_1.12",
+      "label": "D 模型展平 shrink=1.12",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 0.9748386059670782,
+      "message": "ok: model=uvdoc-grid shrink=1.12 output=1080x1440 valid_ratio=0.975",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 112.53690000012284,
+        "mean": 110.86725999994087,
+        "min": 105.39100000096369,
+        "max": 115.6568000005791,
+        "samples": [
+          114.219,
+          112.537,
+          106.533,
+          115.657,
+          105.391
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 0.9748386059670782,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "shrink": 1.12,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.12793239951133728,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "2_pair_lite.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "original",
+      "label": "A 原图",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: 原图直通（未处理）",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 0.0013999997463542968,
+        "mean": 0.0022400003217626363,
+        "min": 0.0010999974620062858,
+        "max": 0.005000001692678779,
+        "samples": [
+          0.005,
+          0.003,
+          0.001,
+          0.001,
+          0.001
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ]
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "2_pair_lite.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "perspective",
+      "label": "B 平面透视校正",
+      "success": true,
+      "output_size": [
+        1308,
+        910
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: detect_page + scan.warp",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 46.98360000111279,
+        "mean": 47.427359998982865,
+        "min": 44.41709999809973,
+        "max": 51.2161999977252,
+        "samples": [
+          51.216,
+          45.057,
+          44.417,
+          49.463,
+          46.984
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "detect_status": "ok",
+        "clusters": 4,
+        "candidates": 4,
+        "score": 0.8226890074317093,
+        "valid_ratio": 1.0
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "2_pair_lite.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "traditional",
+      "label": "C 传统展平",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 0.9951980452674897,
+      "message": "ok: 29 text lines, degree=3, max_shift=13.51px",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 79.63290000043344,
+        "mean": 80.1515000006475,
+        "min": 77.34880000134581,
+        "max": 84.1032999996969,
+        "samples": [
+          79.633,
+          84.103,
+          81.497,
+          78.175,
+          77.349
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 29,
+        "curve_degree": 3,
+        "max_abs_shift_px": 13.508006468869345,
+        "shift_clamped": false,
+        "valid_ratio": 0.9951980452674897,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "2_pair_lite.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "model_shrink_1.0",
+      "label": "D 模型展平 shrink=1.0",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: model=uvdoc-grid shrink=1 output=1440x1080 valid_ratio=1.000",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 112.1993000015209,
+        "mean": 116.74988000158919,
+        "min": 110.64150000311201,
+        "max": 128.01020000188146,
+        "samples": [
+          121.666,
+          110.642,
+          128.01,
+          111.232,
+          112.199
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.08942919224500656,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "2_pair_lite.jpg",
+      "kind": "real",
+      "input_shape_hwc": [
+        1080,
+        1440,
+        3
+      ],
+      "method": "model_shrink_1.12",
+      "label": "D 模型展平 shrink=1.12",
+      "success": true,
+      "output_size": [
+        1440,
+        1080
+      ],
+      "valid_ratio": 0.9603459362139918,
+      "message": "ok: model=uvdoc-grid shrink=1.12 output=1440x1080 valid_ratio=0.960",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 115.04599999898346,
+        "mean": 117.2519599997031,
+        "min": 111.2438000018301,
+        "max": 130.66149999940535,
+        "samples": [
+          111.244,
+          115.285,
+          115.046,
+          130.661,
+          114.024
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 0.9603459362139918,
+        "image_shape": [
+          1080,
+          1440,
+          3
+        ],
+        "output_size": [
+          1440,
+          1080
+        ],
+        "shrink": 1.12,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.08942919224500656,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "status": "N/A",
+        "reason": "data/raw 真图没有人工标注的文字行基线真值；按任务要求不用算法自检线条冒充，不计算直线度"
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，也没有人工参考文本；保留 evaluation.dewarp_metrics.compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "synth_curl",
+      "kind": "synthetic",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "original",
+      "label": "A 原图",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: 原图直通（未处理）",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 0.000800002453615889,
+        "mean": 0.0009600014891475439,
+        "min": 0.0006000009307172149,
+        "max": 0.0018999999156221747,
+        "samples": [
+          0.002,
+          0.001,
+          0.001,
+          0.001,
+          0.001
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ]
+      },
+      "straightness": {
+        "metric": "evaluation.dewarp_metrics.lines_straightness",
+        "definition": "每行基线点正交最小二乘拟合后的垂直距离 RMS / 输出图高度（越小越直）",
+        "status": "ok",
+        "mapping": "A 原图直通：输入坐标恒等映射",
+        "image_height": 1440,
+        "lines_total": 10,
+        "lines_used": 10,
+        "points_total": 210,
+        "points_mapped": 210,
+        "mean": 0.005868237486925382,
+        "per_line": [
+          0.004941767740220696,
+          0.0051511380935001716,
+          0.005356148212598278,
+          0.00556115833169637,
+          0.005766168450794479,
+          0.0059711785698925695,
+          0.006176188688990674,
+          0.006381198808088766,
+          0.0065862089271868625,
+          0.00679121904628495
+        ]
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，无法从输出图得到识别文本；合成图参考文本已知但缺少 hypothesis，保留 compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "synth_curl",
+      "kind": "synthetic",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "perspective",
+      "label": "B 平面透视校正",
+      "success": true,
+      "output_size": [
+        880,
+        1160
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: detect_page + scan.warp",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 43.06240000005346,
+        "mean": 41.8684200005373,
+        "min": 37.65700000076322,
+        "max": 44.93279999951483,
+        "samples": [
+          44.933,
+          43.532,
+          40.158,
+          37.657,
+          43.062
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "detect_status": "ok",
+        "clusters": 4,
+        "candidates": 4,
+        "score": 0.9984693877551021,
+        "valid_ratio": 1.0
+      },
+      "straightness": {
+        "metric": "evaluation.dewarp_metrics.lines_straightness",
+        "definition": "每行基线点正交最小二乘拟合后的垂直距离 RMS / 输出图高度（越小越直）",
+        "status": "ok",
+        "mapping": "B 透视校正：用 scan.warp 返回的输入→输出单应矩阵 H 做 perspectiveTransform",
+        "image_height": 1160,
+        "lines_total": 10,
+        "lines_used": 10,
+        "points_total": 210,
+        "points_mapped": 210,
+        "mean": 0.007275551452060172,
+        "per_line": [
+          0.006126896796220937,
+          0.006386478106829913,
+          0.006640653516910785,
+          0.006894828926991661,
+          0.007149004337072551,
+          0.007403179747153438,
+          0.0076573551572343,
+          0.007911530567315203,
+          0.008165705977396067,
+          0.008419881387476876
+        ]
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，无法从输出图得到识别文本；合成图参考文本已知但缺少 hypothesis，保留 compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "synth_curl",
+      "kind": "synthetic",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "traditional",
+      "label": "C 传统展平",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 0.9910590277777778,
+      "message": "ok: 10 text lines, degree=3, max_shift=70.15px",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 70.49619999816059,
+        "mean": 71.77723999921,
+        "min": 65.79269999929238,
+        "max": 80.49659999960568,
+        "samples": [
+          80.497,
+          75.593,
+          65.793,
+          70.496,
+          66.507
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "traditional",
+        "detected_text_lines": 10,
+        "curve_degree": 3,
+        "max_abs_shift_px": 70.14741172128907,
+        "shift_clamped": false,
+        "valid_ratio": 0.9910590277777778,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "metric": "evaluation.dewarp_metrics.lines_straightness",
+        "definition": "每行基线点正交最小二乘拟合后的垂直距离 RMS / 输出图高度（越小越直）",
+        "status": "ok",
+        "mapping": "C/D 展平：对每行真值输入点求解 grid(x_out, y_out)=(x_in, y_in) （输出→输入反向网格的 Newton+双线性数值反演），得到输出坐标；反演最大残差 0.0009766 px",
+        "image_height": 1440,
+        "lines_total": 10,
+        "lines_used": 10,
+        "points_total": 210,
+        "points_mapped": 210,
+        "mean": 0.0002684786537672679,
+        "per_line": [
+          0.00030487356288659985,
+          0.00028749326397014337,
+          0.0002706740858564448,
+          0.00025794598136539193,
+          0.0002500361496191587,
+          0.00024732456282409564,
+          0.0002500107382346299,
+          0.0002579591619092153,
+          0.0002707938846339488,
+          0.0002876751463730511
+        ]
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，无法从输出图得到识别文本；合成图参考文本已知但缺少 hypothesis，保留 compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "synth_curl",
+      "kind": "synthetic",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "model_shrink_1.0",
+      "label": "D 模型展平 shrink=1.0",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: model=uvdoc-grid shrink=1 output=1080x1440 valid_ratio=1.000",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 109.28340000100434,
+        "mean": 111.66059999959543,
+        "min": 107.71979999844916,
+        "max": 121.85639999734121,
+        "samples": [
+          121.856,
+          107.72,
+          109.283,
+          108.777,
+          110.667
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "shrink": 1.0,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.09092950820922852,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "metric": "evaluation.dewarp_metrics.lines_straightness",
+        "definition": "每行基线点正交最小二乘拟合后的垂直距离 RMS / 输出图高度（越小越直）",
+        "status": "ok",
+        "mapping": "C/D 展平：对每行真值输入点求解 grid(x_out, y_out)=(x_in, y_in) （输出→输入反向网格的 Newton+双线性数值反演），得到输出坐标；反演最大残差 0.0007671 px",
+        "image_height": 1440,
+        "lines_total": 10,
+        "lines_used": 10,
+        "points_total": 210,
+        "points_mapped": 210,
+        "mean": 0.0033584885642981436,
+        "per_line": [
+          0.0036188059112137257,
+          0.003389757882332244,
+          0.002964587707982258,
+          0.0029054665854194323,
+          0.0033299992776029833,
+          0.0036877081263455946,
+          0.004110367332606717,
+          0.0036599794342377606,
+          0.0029278673860684027,
+          0.002990345999172319
+        ]
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，无法从输出图得到识别文本；合成图参考文本已知但缺少 hypothesis，保留 compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    },
+    {
+      "image": "synth_curl",
+      "kind": "synthetic",
+      "input_shape_hwc": [
+        1440,
+        1080,
+        3
+      ],
+      "method": "model_shrink_1.12",
+      "label": "D 模型展平 shrink=1.12",
+      "success": true,
+      "output_size": [
+        1080,
+        1440
+      ],
+      "valid_ratio": 1.0,
+      "message": "ok: model=uvdoc-grid shrink=1.12 output=1080x1440 valid_ratio=1.000",
+      "failure_attribution": null,
+      "timing_ms": {
+        "median": 113.40289999861852,
+        "mean": 112.28916000036406,
+        "min": 104.28809999939403,
+        "max": 119.81790000209003,
+        "samples": [
+          104.288,
+          113.403,
+          107.545,
+          116.392,
+          119.818
+        ],
+        "repeats": 5,
+        "includes_model_first_load": false
+      },
+      "diagnostics": {
+        "method": "model",
+        "model": "uvdoc-grid",
+        "model_path": "models/uvdoc-grid/UVDoc_grid.onnx",
+        "valid_ratio": 1.0,
+        "image_shape": [
+          1440,
+          1080,
+          3
+        ],
+        "output_size": [
+          1080,
+          1440
+        ],
+        "shrink": 1.12,
+        "model_load_ms": 0.0,
+        "session_cached": true,
+        "grid_warp_mean": 0.09092950820922852,
+        "runtime": "onnxruntime 1.32.0",
+        "model_grid_size": [
+          45,
+          31
+        ],
+        "model_exists": true,
+        "model_input_size": [
+          496,
+          720
+        ],
+        "has_valid_mask": false
+      },
+      "straightness": {
+        "metric": "evaluation.dewarp_metrics.lines_straightness",
+        "definition": "每行基线点正交最小二乘拟合后的垂直距离 RMS / 输出图高度（越小越直）",
+        "status": "ok",
+        "mapping": "C/D 展平：对每行真值输入点求解 grid(x_out, y_out)=(x_in, y_in) （输出→输入反向网格的 Newton+双线性数值反演），得到输出坐标；反演最大残差 0.0009992 px",
+        "image_height": 1440,
+        "lines_total": 10,
+        "lines_used": 10,
+        "points_total": 210,
+        "points_mapped": 210,
+        "mean": 0.0031130195674228867,
+        "per_line": [
+          0.002978486719244218,
+          0.0027170839232798258,
+          0.0027112811150168765,
+          0.0025747885566998903,
+          0.0031869163728639404,
+          0.0035694756936908915,
+          0.00410714937391335,
+          0.0037764986813124983,
+          0.0028729567532224114,
+          0.0026355584849849668
+        ]
+      },
+      "cer": {
+        "status": "N/A",
+        "value": null,
+        "reason": "当前环境没有 OCR 引擎，无法从输出图得到识别文本；合成图参考文本已知但缺少 hypothesis，保留 compute_cer 接口，不编造数字"
+      },
+      "repeat_successes": 5
+    }
+  ]
+}
