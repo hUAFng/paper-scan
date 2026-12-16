@@ -257,6 +257,197 @@ class TestInputValidation:
         assert res.message
 
 
+def _unit_grid(
+    gh: int = uvdoc.GRID_OUT_H, gw: int = uvdoc.GRID_OUT_W
+) -> np.ndarray:
+    xs = np.linspace(-1.0, 1.0, gw, dtype=np.float32)
+    ys = np.linspace(-1.0, 1.0, gh, dtype=np.float32)
+    return np.stack(np.meshgrid(xs, ys), axis=-1).astype(np.float32)
+
+
+def _cell_det(grid: np.ndarray) -> np.ndarray:
+    grid64 = grid.astype(np.float64)
+    edge_x = grid64[:-1, 1:] - grid64[:-1, :-1]
+    edge_y = grid64[1:, :-1] - grid64[:-1, :-1]
+    return edge_x[..., 0] * edge_y[..., 1] - edge_x[..., 1] * edge_y[..., 0]
+
+
+def _patch_fake_uvdoc_model(monkeypatch, grid_norm: np.ndarray) -> None:
+    """绕过权重与 onnxruntime，让 model_dewarp 直接拿到给定网格。"""
+    import sys
+    import types
+    from pathlib import Path
+
+    fake_ort = types.ModuleType("onnxruntime")
+    fake_ort.__version__ = "fake-1.0"
+    monkeypatch.setitem(sys.modules, "onnxruntime", fake_ort)
+    monkeypatch.setattr(uvdoc, "MODEL_PATH", Path(uvdoc.__file__))
+    monkeypatch.setattr(
+        uvdoc, "_get_session", lambda model_path, ort: (object(), True, 0.0)
+    )
+    monkeypatch.setattr(uvdoc, "_predict_grid", lambda session, bgr: grid_norm)
+
+
+class TestGridUpsample:
+    """网格放大（align_corners=True）的几何合法性与边界行为，不依赖权重。"""
+
+    def test_unit_grid_501x333_has_no_degenerate_cells(self):
+        grid = uvdoc._build_output_grid(_unit_grid(), 501, 333, 501, 333, 1.0)
+        assert grid.shape == (333, 501, 2)
+        assert grid.dtype == np.float32
+        assert np.isfinite(grid).all()
+        det = _cell_det(grid)
+        assert det.shape == (332, 500)
+        assert np.count_nonzero(det == 0) == 0
+        assert np.count_nonzero(det < 0) == 0
+        assert np.all(np.diff(grid[0, :, 0]) > 0)
+        assert np.all(np.diff(grid[:, 0, 1]) > 0)
+
+    def test_identity_grid_native_size_error_below_0_001_px(self):
+        grid = uvdoc._build_output_grid(_unit_grid(), 501, 333, 501, 333, 1.0)
+        expected_x = np.arange(501)[None, :]
+        expected_y = np.arange(333)[:, None]
+        assert np.max(np.abs(grid[..., 0] - expected_x)) < 1e-3
+        assert np.max(np.abs(grid[..., 1] - expected_y)) < 1e-3
+
+    @pytest.mark.parametrize(
+        ("out_size", "shrink"),
+        [
+            ((501, 333), 1.0),
+            ((501, 333), 1.12),
+            ((333, 501), 1.0),
+            ((500, 334), 1.12),
+            ((300, 200), 1.0),
+        ],
+    )
+    def test_corners_follow_mapping_formula_with_shrink(self, out_size, shrink):
+        ow, oh = out_size
+        w, h = 640, 480
+        grid_norm = _unit_grid() * 0.5 + 0.1
+        out = uvdoc._build_output_grid(grid_norm, w, h, ow, oh, shrink)
+        assert out.shape == (oh, ow, 2)
+        det = _cell_det(out)
+        assert np.count_nonzero(det <= 0) == 0
+        assert np.all(np.diff(out[0, :, 0]) > 0)
+        assert np.all(np.diff(out[:, 0, 1]) > 0)
+        for iy, ix in ((0, 0), (0, -1), (-1, 0), (-1, -1)):
+            gx = grid_norm[iy, ix, 0]
+            gy = grid_norm[iy, ix, 1]
+            exp_x = ((gx * shrink + 1.0) / 2.0) * (w - 1)
+            exp_y = ((gy * shrink + 1.0) / 2.0) * (h - 1)
+            assert out[iy, ix, 0] == pytest.approx(exp_x, abs=1e-3)
+            assert out[iy, ix, 1] == pytest.approx(exp_y, abs=1e-3)
+
+    def test_shrink_scales_grid_about_center(self):
+        w, h = 640, 480
+        base = uvdoc._build_output_grid(_unit_grid(), w, h, 501, 333, 1.0)
+        scaled = uvdoc._build_output_grid(_unit_grid(), w, h, 501, 333, 1.12)
+        cx, cy = (w - 1) / 2.0, (h - 1) / 2.0
+        assert np.allclose(
+            scaled[..., 0] - cx,
+            1.12 * (base[..., 0] - cx),
+            rtol=1e-5,
+            atol=1e-3,
+        )
+        assert np.allclose(
+            scaled[..., 1] - cy,
+            1.12 * (base[..., 1] - cy),
+            rtol=1e-5,
+            atol=1e-3,
+        )
+
+    def test_resize_does_not_mutate_input_grid(self):
+        grid_norm = _unit_grid()
+        before = grid_norm.copy()
+        dense = uvdoc._resize_grid_align_corners(grid_norm, 501, 333)
+        assert dense.shape == (333, 501, 2)
+        assert dense.dtype == np.float32
+        uvdoc._build_output_grid(grid_norm, 640, 480, 501, 333, 1.12)
+        assert np.array_equal(grid_norm, before)
+
+    @pytest.mark.parametrize("size", [(1, 100), (100, 1), (1, 1)])
+    def test_rejects_single_row_or_column_output(self, size):
+        img = np.full((32, 32, 3), 255, np.uint8)
+        with pytest.raises(ValueError):
+            uvdoc.model_dewarp(img, output_size=size)
+
+    def test_folded_grid_keeps_negative_cells(self):
+        grid_norm = _unit_grid()
+        grid_norm[:, 10:21, 0] = grid_norm[:, 20:9:-1, 0]
+        assert np.any(_cell_det(grid_norm) < 0)
+        out = uvdoc._build_output_grid(grid_norm, 640, 480, 501, 333, 1.0)
+        assert np.count_nonzero(_cell_det(out) < 0) > 0
+
+    @pytest.mark.parametrize("bad_value", [np.nan, np.inf])
+    def test_fake_model_rejects_non_finite_grid(self, monkeypatch, bad_value):
+        img = np.full((64, 64, 3), 255, np.uint8)
+        before = img.copy()
+        grid_norm = _unit_grid()
+        grid_norm[10, 5, 0] = bad_value
+        _patch_fake_uvdoc_model(monkeypatch, grid_norm)
+        res = uvdoc.model_dewarp(img, output_size=(32, 24))
+        assert_dewarp_result(res)
+        assert res.success is False
+        assert res.image is None
+        assert res.grid is None
+        assert res.valid_mask is None
+        assert "NaN/Inf" in res.message
+        assert np.array_equal(img, before)
+
+    def test_fake_model_end_to_end_valid_mask_and_geometry(self, monkeypatch):
+        import cv2
+
+        h, w = 120, 160
+        ow, oh = 501, 333
+        shrink = 1.12
+        img = np.full((h, w, 3), 255, np.uint8)
+        mask = np.zeros((h, w), np.bool_)
+        mask[:, w // 2 :] = True
+        img_before = img.copy()
+        mask_before = mask.copy()
+        _patch_fake_uvdoc_model(monkeypatch, _unit_grid())
+        res = uvdoc.model_dewarp(
+            img, valid_mask=mask, output_size=(ow, oh), shrink=shrink
+        )
+        assert_dewarp_result(res)
+        assert res.success is True
+        assert res.image is not None
+        assert res.image.shape == (oh, ow, 3)
+        assert res.grid is not None
+        assert res.grid.shape == (oh, ow, 2)
+        assert res.grid.dtype == np.float32
+        assert np.count_nonzero(_cell_det(res.grid) <= 0) == 0
+        exp_x0 = ((-shrink + 1.0) / 2.0) * (w - 1)
+        exp_x1 = ((shrink + 1.0) / 2.0) * (w - 1)
+        exp_y0 = ((-shrink + 1.0) / 2.0) * (h - 1)
+        exp_y1 = ((shrink + 1.0) / 2.0) * (h - 1)
+        assert res.grid[0, 0, 0] == pytest.approx(exp_x0, abs=1e-3)
+        assert res.grid[0, -1, 0] == pytest.approx(exp_x1, abs=1e-3)
+        assert res.grid[0, 0, 1] == pytest.approx(exp_y0, abs=1e-3)
+        assert res.grid[-1, -1, 1] == pytest.approx(exp_y1, abs=1e-3)
+        map_x = res.grid[..., 0]
+        map_y = res.grid[..., 1]
+        in_bounds = (
+            (map_x >= 0) & (map_x <= w - 1) & (map_y >= 0) & (map_y <= h - 1)
+        )
+        sampled = cv2.remap(
+            mask.astype(np.uint8),
+            map_x,
+            map_y,
+            interpolation=cv2.INTER_NEAREST,
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=0,
+        )
+        expected = in_bounds & (sampled > 0)
+        assert np.array_equal(res.valid_mask, expected)
+        assert res.valid_mask.sum() < in_bounds.sum()
+        assert res.diagnostics["valid_ratio"] == pytest.approx(
+            float(res.valid_mask.mean())
+        )
+        assert np.array_equal(img, img_before)
+        assert np.array_equal(mask, mask_before)
+
+
 class TestModelDewarp:
     """UVDoc 网格版接入：失败不伪造、权重缺失/无依赖可解释、成功后满足契约。"""
 
