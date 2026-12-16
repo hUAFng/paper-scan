@@ -50,6 +50,11 @@ export PIP_CACHE_DIR="$PWD/.cache/pip"                 # pip 下载缓存也放�
 paper-scan photo.jpg          # 单张：弹窗显示结果，可「另存为」到你选的位置
 paper-scan ./photos           # 目录：只处理根下前 5 张，逐张弹窗
 paper-scan photo.jpg --no-gui # 不弹窗，写到 runs/product/<文件名>/result.png
+
+# 端到端展平入口：找边透视 → 展平 → 原有增强（不加 --dewarp 时保持原流程不变）
+paper-scan photo.jpg --no-gui --dewarp traditional
+paper-scan photo.jpg --no-gui --dewarp model --shrink 1.12
+paper-scan ./photos --no-gui --dewarp model --all --out runs/dewarp
 ```
 
 没装成命令也能直接跑：
@@ -60,6 +65,9 @@ py -m app.cli photo.jpg --no-gui
 
 - 交互模式默认**不落盘**，只有点「另存为」才写文件（PNG + 同名 `.json` 记录参数与 md5）。
 - 找不到可信四角时**拒识并跳过**，不会硬凑一个框交给你；此时退出码为 1。
+- `--dewarp` 可选 `traditional`（文字行拟合）或 `model`（UVDoc 网格版；需 `pip install -e ".[dewarp]"` 与权重，见 `models/README.md`）。`--shrink` 仅 `model` 有效，默认 `1.0`，`>1` 外扩采样保住纸边。
+- `--out DIR` 修改 `--no-gui` 的输出根目录（默认 `runs/product`）；目录输入加 `--all` 才处理全部图片。
+- 展平失败（如文字行不足、权重或推理依赖缺失）按失败跳过，终端打印原因，不写假图。
 - 退出码：`0` 全部成功、`1` 有跳过、`2` 用法错误。
 
 ## 结构
@@ -71,7 +79,7 @@ py -m app.cli photo.jpg --no-gui
 | `core/quad.py` | 自动找边：灰度/色度双线索边图 → 直线检测 → 聚簇 → 求交 → 覆盖度打分 |
 | `core/const.py` | 所有阈值与尺寸常量集中在此 |
 | `core/contracts.py` | 跨模块接口契约：`DewarpResult` / `FusionResult` 及校验函数，改它要升 `CONTRACT_VERSION` |
-| `core/dewarp/` | 曲面展平（V0 占位，接口已定） |
+| `core/dewarp/` | 曲面展平：传统文字行拟合 + UVDoc 网格版模型，统一走 `dewarp_document()` |
 | `core/fusion/` | 多帧融合（V0 占位，接口已定） |
 | `core/eval/` | 四张样图的四角真值 |
 | `evaluation/` | 评测指标：锐度/白度/对比/直线度 |
