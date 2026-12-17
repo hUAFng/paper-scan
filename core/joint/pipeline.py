@@ -9,6 +9,7 @@ import cv2 as cv
 import numpy as np
 
 from ..contracts import (
+    ContractError,
     DewarpResult,
     FusionResult,
     assert_dewarp_result,
@@ -119,11 +120,36 @@ def _valid(o, n):
 
 
 def _dewarp(r, o, i, a, v, u=None, q=None):
-    d = assert_dewarp_result(
-        dewarp_document(
-            a, method=o.dewarp, valid_mask=v, output_size=o.output_size, shrink=o.shrink
-        )
+    d = dewarp_document(
+        a, method=o.dewarp, valid_mask=v, output_size=o.output_size, shrink=o.shrink
     )
+    if not isinstance(d, DewarpResult) or not isinstance(d.success, (bool, np.bool_)):
+        return "INVALID_DEWARP", "expected DewarpResult with boolean success"
+    if (
+        not isinstance(d.message, str)
+        or not isinstance(d.diagnostics, dict)
+        or not isinstance(d.elapsed_ms, Real)
+        or not np.isfinite(d.elapsed_ms)
+        or d.elapsed_ms < 0
+    ):
+        return "INVALID_DEWARP", "invalid dewarp metadata"
+    # Joint recovery requires both fields even when the shared contract allows None.
+    if d.success:
+        try:
+            hw = check_image(d.image).shape[:2]
+            check_mask(d.valid_mask, hw)
+        except ContractError as exc:
+            return "INVALID_DEWARP", str(exc)
+        if hw != (o.output_size or a.shape[:2][::-1])[::-1]:
+            return "INVALID_GRID", "unexpected output size"
+        try:
+            check_grid(d.grid, hw)
+        except ContractError as exc:
+            return "INVALID_GRID", str(exc)
+    try:
+        assert_dewarp_result(d)
+    except ContractError as exc:
+        return "INVALID_DEWARP", str(exc)
     r.dewarps[i] = d
     r.times["dewarp_ms"] = r.times.get("dewarp_ms", 0) + d.elapsed_ms
     if not d.success:
@@ -138,11 +164,6 @@ def _dewarp(r, o, i, a, v, u=None, q=None):
         elif o.dewarp == "model":
             code = "MODEL_FAILED"
         return code, d.message
-    hw = d.image.shape[:2]
-    if hw != (o.output_size or a.shape[:2][::-1])[::-1]:
-        return "INVALID_GRID", "unexpected output size"
-    check_grid(d.grid, hw)
-    check_mask(d.valid_mask, hw)
     t = perf_counter()
     bad = unsafe_pixels(d.grid)
     m = propagate(
@@ -300,8 +321,6 @@ def recover(inputs, options=Options(), valid_masks=None):
         RuntimeError,
         OverflowError,
     ) as exc:
-        if phase == "PROCESSING_FAILED" and "grid" in str(exc):
-            phase = "INVALID_GRID"
         return r.finish(phase, str(exc))
     finally:
         r.times["total_ms"] = 1000 * (perf_counter() - t)
