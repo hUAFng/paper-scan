@@ -38,3 +38,11 @@
 - 新版 ZIP SHA-256：`2caac775ece34001220b3277db0769825aadc06047859d17ca99e2e7c7bee15f`。包内 `core/joint/pipeline.py` 含 `INVALID_DEWARP`、`INVALID_GRID`、`NO_VALID_OUTPUT` 分类，且没有私人照片、DOCX、真值或凭据。M9 本地 smoke 连接实际 Gradio 服务并覆盖17个合法组合，其中10个合成结果带图像返回，7个 UVDoc 组合因当前网络无法下载模型而正确返回 `DEPENDENCY_MISSING`；因此整组 smoke 以失败退出，未把 UVDoc 记为通过。此前下载并校验的固定模型记录仍见上文，但本次启动未能复用缓存。
 - 创空间页面当前仍显示“未部署”，内容是旧上传包。已打开上传表单，但当前浏览器的本地文件选择器没有弹出，尚未替换文件。没有完成 Linux 容器构建、空间部署、匿名公网测试、云端性能测试或费用确认，因此没有公网访问链接或二维码。未触发部署，也未产生付费资源。
 - 修复只改变 `core/joint/pipeline.py` 的异常分类和专项测试。`core/contracts.py` 公共契约仍为 1.0，冻结融合实现未改，成员 A 的 `core/dewarp/` 文件未进入本次修复提交。
+
+## 修复包上传及联网复验（2026-12-17）
+
+本节更新上次未上传、未通过模型测试的记录。两个分支分别应用了 731e9b9 的补丁，保留各自父提交。创空间 master 提交 a9f6549028f7f5572d8453b39d46828674303289 中的 app.py、modelscope.zip、README.md、requirements.txt、UVDoc-LICENSE 与修复包一致。
+
+Windows Python 3.12 隔离环境运行修复包 app.start(local=True)，固定版本 UVDoc 下载与双文件 SHA-256 校验耗时 52.13 s，首次 ONNX 会话加载 728.7 ms。使用 smoke 模块请求本机 7889 端口，17/17 组合均返回可校验的图像，退出码 0。7 项模型路径全部产图。自适应 M4.1 + UVDoc 的 BA 和 AB 分别耗时 9.61 s 和 12.37 s，均提示 LOCAL_RISK。该测试只验证请求和产图，不保证恢复质量。网页分支 pytest 再次通过 374 项，四角自检 4/4。
+
+创空间部署向导显示免费按需 2 vCPU、8 GB、Ubuntu 22.04、Python 3.12、Gradio 6.29.1。以上性能均为本机数据，云端构建和访问仍待验收。
