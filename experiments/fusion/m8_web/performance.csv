@@ -1,0 +1,9 @@
+case,status,work_long_side,elapsed_ms,notes
+fusion-average,OK,800,1478.1,真实J01两帧输入
+fusion-median,OK,800,1858.1,真实J01两帧输入
+fusion-weighted,LOCAL_RISK,800,4506.7,真实J01两帧输入
+joint-ba-traditional,LOCAL_RISK,800,4654.5,真实J01两帧输入
+joint-ab-traditional,LOCAL_RISK,800,6158.0,真实J01两帧输入
+joint-ba-model,LOCAL_RISK,800,6678.7,真实J01两帧输入
+joint-ab-model,LOCAL_RISK,800,9293.6,真实J01两帧输入
+ocr-legacy,OK,1200,6985.0,RapidOCR识别61项；未计算CER
