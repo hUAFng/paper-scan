@@ -30,3 +30,11 @@
 - ('联合恢复', '自适应 M4.1', '传统', 'AB · 先展平') LOCAL_RISK · 服务端 8.34 s · CPU 7.78 s
 - ('联合恢复', '自适应 M4.1', 'UVDoc', 'BA · 先融合') LOCAL_RISK · 服务端 4.64 s · CPU 15.84 s
 - ('联合恢复', '自适应 M4.1', 'UVDoc', 'AB · 先展平') LOCAL_RISK · 服务端 5.75 s · CPU 40.36 s
+
+## 联合异常分类修复同步验收 · 2026-12-17
+
+- 修复提交 `731e9b9af5f8fd125b89a6704e2ef79880248eaa` 已分别快进同步到 GitHub `integration/joint`（远程 SHA `eb6ff7f8df2e834de4ff9476b6cd2722d2e3adc6`）和 `feature/web`（远程 SHA `25ed05fdd42e381dc419438dd28cda6c3fd3a430`）。网页分支原有 M9 提交 `7c9d48c`、`1093ee9` 均保留。没有推送 `main`。
+- `integration/joint` 全量 pytest：333 passed，6 条 NumPy 警告。`feature/web` 全量 pytest：374 passed，6 条相同警告。修改范围 Ruff 通过，四角自检 4/4 且 IoU=1.0000。目录扫描观察到 `1_grid.jpg` 被既有拒识，其余四张在批处理输出成功；单独补跑 `2_pair_lite.jpg` 成功（MD5 `9fc8b7a6495a`，尺寸 `910x1308`）。
+- 新版 ZIP SHA-256：`2caac775ece34001220b3277db0769825aadc06047859d17ca99e2e7c7bee15f`。包内 `core/joint/pipeline.py` 含 `INVALID_DEWARP`、`INVALID_GRID`、`NO_VALID_OUTPUT` 分类，且没有私人照片、DOCX、真值或凭据。M9 本地 smoke 连接实际 Gradio 服务并覆盖17个合法组合，其中10个合成结果带图像返回，7个 UVDoc 组合因当前网络无法下载模型而正确返回 `DEPENDENCY_MISSING`；因此整组 smoke 以失败退出，未把 UVDoc 记为通过。此前下载并校验的固定模型记录仍见上文，但本次启动未能复用缓存。
+- 创空间页面当前仍显示“未部署”，内容是旧上传包。已打开上传表单，但当前浏览器的本地文件选择器没有弹出，尚未替换文件。没有完成 Linux 容器构建、空间部署、匿名公网测试、云端性能测试或费用确认，因此没有公网访问链接或二维码。未触发部署，也未产生付费资源。
+- 修复只改变 `core/joint/pipeline.py` 的异常分类和专项测试。`core/contracts.py` 公共契约仍为 1.0，冻结融合实现未改，成员 A 的 `core/dewarp/` 文件未进入本次修复提交。
