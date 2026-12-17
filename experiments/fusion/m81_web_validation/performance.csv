@@ -1,0 +1,11 @@
+mode,frames,order,size,ocr,status,wall_s,process_peak_MiB
+legacy,1,BA,0,False,SCAN_FAILED,0.246,91.6
+dewarp,1,BA,0,False,OK,1.576,270.1
+dewarp,1,BA,0,False,OK,2.188,274.6
+dewarp,1,BA,2000,False,OK,15.878,611.4
+fusion,5,BA,0,False,LOCAL_RISK,10.052,611.4
+fusion,8,BA,0,False,LOCAL_RISK,16.568,611.4
+joint,5,BA,0,False,LOCAL_RISK,14.944,611.4
+joint,5,AB,0,False,LOCAL_RISK,25.547,758.3
+joint,5,BA,0,False,LOCAL_RISK,14.059,758.3
+fusion,9,BA,0,False,INVALID_INPUT,0.0,758.3

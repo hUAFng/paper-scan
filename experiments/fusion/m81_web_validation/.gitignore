@@ -1,0 +1,5 @@
+deployment/.venv/
+clean_environment_install.log
+screenshots/
+runs/
+!deployment/requirements.txt
