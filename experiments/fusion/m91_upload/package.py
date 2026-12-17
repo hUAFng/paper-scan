@@ -24,7 +24,10 @@ def build(out):
             if name == "app.py":
                 data = b"from experiments.fusion.m91_upload.server import main\nif __name__=='__main__': main()\n"
             elif name == "requirements.txt":
-                data += b"\nfastapi==0.168.1\nuvicorn==0.58.0\nmarkdown-it-py==4.4.0\nmarkupsafe==3.0.4\nanyio==4.16.0\n"
+                data += (
+                    b"\nfastapi==0.168.1\nuvicorn==0.58.0\nmarkdown-it-py>=4.0,<5\n"
+                    b"markupsafe>=3.0,<4\nanyio>=4.4,<5\n"
+                )
             elif name == "README.md":
                 data = (
                     data.split(b"# Paper-Scan")[0]
@@ -35,7 +38,12 @@ def build(out):
         for name in ("index.html", "server.py"):
             new.write(HERE / name, "experiments/fusion/m91_upload/" + name)
     stage(dest, out / "upload")
-    print(hashlib.sha256(dest.read_bytes()).hexdigest())
+    digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+    template = (HERE / "studio_entry.py").read_text(encoding="utf-8")
+    (out / "upload/app.py").write_text(
+        template.replace("@SHA@", digest), encoding="utf-8", newline="\n"
+    )
+    print(digest)
 
 
 if __name__ == "__main__":
