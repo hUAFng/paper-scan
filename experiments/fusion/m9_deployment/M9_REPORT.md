@@ -62,3 +62,15 @@ Windows Python 3.12 隔离环境运行修复包 app.start(local=True)，固定�
 各一次，均提示 LOCAL_RISK。峰值为进程累计高水位。云端 UVDoc 初始化出现 URLError，未取得云端模型加载时间，不能认定全部功能通过。
 
 离线候选包在原 ZIP 内新增经校验的两个未修改模型文件及来源与 MIT 声明，保留 Apache 2.0 许可。固定版本模型卡和上游 LICENSE 均已读取。新 ZIP SHA-256 为 65f4d9c0aa5752a5eb9c5c0c65049c2c6f8d64999b04b15d90586a8be4a192c2。本机解包后校验 0.17 s，会话加载 437.0 ms。须成对更新 app.py 和 modelscope.zip 并重新验收云端模型。GitHub 不收录模型。
+
+## 离线模型版公网复验
+
+魔搭 master d24a1e57 已通过网页同步 app.py 和 modelscope.zip 并重新部署，沿用免费 CPU。状态运行中。无需从容器访问 Hugging Face。云端 UVDoc 获取与校验 0.06 s，首次会话加载 192.5 ms，缓存 False。仅合成示例，上传及 OCR 关闭。
+
+| 浏览器实测 | 状态 | 服务端秒 | CPU 秒 | 进程峰值 MiB |
+|---|---|---:|---:|---:|
+| UVDoc 单帧 | OK | 1.17 | 1.61 | 539.0 |
+| M4.1 + UVDoc BA | LOCAL_RISK | 3.69 | 4.27 | 810.4 |
+| M4.1 + UVDoc AB | LOCAL_RISK | 4.55 | 5.99 | 840.2 |
+
+每项单次。局部风险提示保留。两轮公网实测覆盖关键路径，17 项全覆盖来自本机。未验证匿名浏览器和完整容器冷启动耗时。上节的模型不可用问题已解决。
