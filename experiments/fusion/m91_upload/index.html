@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paper-Scan · 文档恢复</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1120px;padding:0 4% 50px;color:#173735;background:#f3f6f4;font:16px/1.6 system-ui,sans-serif}
+header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:18px 0;justify-content:space-between}strong{font-size:22px;letter-spacing:-.5px}
+small,p,figcaption{color:#486662;font-size:14px}button,a,select{font:inherit;cursor:pointer;color:#164943;padding:10px 14px;border:1px solid #cadad6;background:white;border-radius:10px;text-decoration:none}
+button:hover,a:hover{background:#dfefea}button.active,#run{background:#09685c;color:white;border-color:#09685c}button:disabled{opacity:.55}#run{flex:1;font-weight:600}
+section{background:white;border:1px solid #dce5e2;border-radius:18px;padding:clamp(14px,3vw,28px);margin:12px 0}label{display:block;color:#456661;font-size:14px}select{display:block;width:100%;margin-top:5px;color:#173735;font-size:16px}
+[hidden]{display:none!important}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px}
+#pick{padding:15px;background:#f0f7f4;border:1px dashed #65958a;border-radius:12px;margin:16px 0}#thumbs{display:flex;gap:8px;flex-wrap:wrap}#thumbs figure{width:110px}#thumbs img{height:94px}#thumbs button{padding:6px 14px}
+figure{margin:0;min-width:0}img{width:100%;object-fit:contain;display:block;background:#eef2f1;border-radius:8px}figcaption{margin:8px 0;overflow-wrap:anywhere}
+#status{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:14px}#status.warn{color:#904411}details{margin:16px 0}summary{cursor:pointer;font-weight:600}#evaluation{overflow:auto}table{border-collapse:collapse;font-size:14px}th,td{border:1px solid #dae3df;padding:7px}h1{font-size:26px;margin:0 0 8px}nav button{font-size:14px;padding:8px 12px}
+@media(max-width:520px){.grid{grid-template-columns:1fr}#options{grid-template-columns:1fr 1fr}#options label:first-child{grid-column:1/-1}select{padding:10px 4px}header{gap:6px}#thumbs figure{width:92px}}
+</style>
+<header><strong>◩ Paper-Scan</strong><nav><button class="active" id="demo">恢复演示</button><button id="eval">实验评估</button></nav></header>
+<main id="work"><section>
+<h1>文档恢复</h1><small>@NOTICE@</small>
+<div class="row" style="margin:16px 0"><button id="sample" class="active">内置合成样例</button><button id="custom">自定义文档图片</button></div>
+<div class="grid" id="options">
+<label>任务<select id="mode"><option value="fusion">多帧融合</option><option value="dewarp">曲面展平</option><option value="joint">联合恢复</option></select></label>
+<label>融合方法<select id="fusion"><option value="weighted">自适应 M4.1</option><option value="average">平均</option><option value="median">中值</option></select></label>
+<label>展平方法<select id="dewarp"><option value="traditional">传统</option><option value="model">UVDoc</option></select></label>
+<label>联合顺序<select id="order"><option value="BA">BA 先融合</option><option value="AB">AB 先展平</option></select></label>
+</div>
+<div id="pick" hidden><b id="count"></b>
+<p>只上传有权处理的非敏感文档。点击开始后发送至服务器，处理期间临时落盘，请求结束清理。结果仅返回本页，不做 OCR，不加入数据集。平台网络层可能另有日志。</p>
+<p>JPG、PNG 或 WebP，每张 ≤ 10 MB、≤ 2000 万像素。处理长边 ≤ 1200 像素。拍同一页，固定手机和纸张，改变灯光方向；首张选最清晰的一帧。</p>
+<div class="row"><button id="album">选择照片</button><button id="shoot">拍照</button></div>
+<input hidden type="file" id="files" accept="image/jpeg,image/png,image/webp"><input hidden type="file" id="camera" capture="environment" accept="image/jpeg,image/png,image/webp">
+<div id="thumbs"></div></div>
+<p id="guide">合成示例使用 1 张曲面样图或 3 张互补光照样图。</p>
+<div class="row"><button id="run">开始恢复</button><button id="clear">清空</button></div>
+<div id="status" role="status" aria-live="polite"></div></section>
+<section id="result" hidden><div id="comparison" class="grid"></div><div class="row" id="links"></div>
+<details><summary>风险、配准与权重图</summary><p>红色表示不可靠，黄色表示不确定，灰色表示无效，绿色表示有效边界。局部风险提示可能漏检共同遮挡，请核对原文。仅展示算法实际返回的中间结果。</p><div id="extra" class="grid"></div></details></section></main>
+<section id="evaluation" hidden>@EVAL@</section>
+<script>
+const $=id=>document.getElementById(id),keys=['mode','fusion','dewarp','order'];
+let uploads=[],custom=false,version=0;
+const single=()=>$('mode').value==='dewarp';
+function node(tag,parent,text){const el=document.createElement(tag);el.textContent=text||'';parent.append(el);return el}
+function message(s='',warn=false){$('status').textContent=s;$('status').className=warn?'warn':''}
+function reset(){
+ version++;message();$('result').hidden=true;
+ for(const id of ['comparison','extra','links'])$(id).replaceChildren();
+}
+function figure(id,src,label){
+ const fig=node('figure',$(id)),img=node('img',fig);
+ img.alt=label;img.src=src;node('figcaption',fig,label);return fig
+}
+function draw(){
+ reset();$('thumbs').replaceChildren();
+ $('files').multiple=!single();$('pick').hidden=!custom;$('guide').hidden=custom;
+ $('count').textContent='已选 '+uploads.length+' 张 · 需要 '+(single()?'1':'2–5')+' 张';
+ $('fusion').parentNode.hidden=single();$('dewarp').parentNode.hidden=$('mode').value==='fusion';
+ $('order').parentNode.hidden=$('mode').value!=='joint';
+ uploads.forEach((item,i)=>{
+ const fig=figure('thumbs',item.url,'第 '+(i+1)+' 张'),img=fig.querySelector('img');
+ img.onload=()=>fig.querySelector('figcaption').textContent+=' · '+img.naturalWidth+'×'+img.naturalHeight;
+ img.onerror=()=>message('图片无法预览，请重新选择。',true);
+ node('button',fig,'删除').onclick=()=>{URL.revokeObjectURL(item.url);uploads.splice(i,1);draw()}
+ })
+}
+function clearAll(){uploads.forEach(i=>URL.revokeObjectURL(i.url));uploads=[];draw()}
+for(const id of ['sample','custom'])$(id).onclick=()=>{
+ custom=id==='custom';$('sample').classList.toggle('active',!custom);$('custom').classList.toggle('active',custom);clearAll()
+};
+for(const id of ['demo','eval'])$(id).onclick=()=>{
+ $('work').hidden=id==='eval';$('evaluation').hidden=id==='demo';
+ $('demo').classList.toggle('active',id==='demo');$('eval').classList.toggle('active',id==='eval')
+};
+$('mode').onchange=()=>{if(single()&&uploads.length>1)clearAll();else draw()};
+keys.slice(1).forEach(k=>$(k).onchange=reset);
+$('clear').onclick=clearAll;
+$('album').onclick=()=>$('files').click();$('shoot').onclick=()=>$('camera').click();
+for(const id of ['files','camera'])$(id).onchange=e=>{
+ const files=[...e.target.files];e.target.value='';if(!files.length)return;
+ reset();
+ if(files.length+(single()?0:uploads.length)>(single()?1:5))return message('图片数量超限，请重新选择。',true);
+ if(files.some(f=>!f.size||f.size>10000000||!['image/jpeg','image/png','image/webp'].includes(f.type)))return message('请选择非空 JPG、PNG、WebP，每张不超过 10 MB。',true);
+ if(single())clearAll();
+ uploads.push(...files.map(file=>({file,url:URL.createObjectURL(file)})));draw()
+};
+$('run').onclick=async()=>{
+ reset();const token=version;
+ if(custom&&uploads.length<(single()?1:2))return message('图片数量不足，请先选择照片。',true);
+ const q=new URLSearchParams({source:custom?'upload':'demo'});
+ keys.forEach(k=>q.set(k,$(k).value));$('run').disabled=true;message('处理中，请稍候…');
+ try{
+ const response=await fetch('./restore?'+q,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Frame-Sizes':uploads.map(x=>x.file.size).join(',')},body:new Blob(uploads.map(x=>x.file))});
+ const r=await response.json();if(version!==token)return;
+ let s=r.status+' · '+r.message+(r.seconds!=null?' · 服务端 '+r.seconds+' 秒':'');
+ if(r.ok&&!single())s+='\n接纳 '+r.accepted.length+' 张，拒绝 '+Object.keys(r.rejected).length+' 张 '+Object.entries(r.rejected).map(([k,v])=>'第 '+k+' 张 '+v).join(' ');
+ if(r.status==='LOCAL_RISK')s+='\n局部内容可能无法恢复，请查看风险叠加图。';
+ message(s,r.status!=='OK');
+ if(!r.ok){if(r.partial){$('result').hidden=false;figure('comparison',r.partial,'仅融合中间结果 · 联合恢复失败')}return}
+ $('result').hidden=false;figure('comparison',r.original,'原始首帧预览');figure('comparison',r.raw,'原色恢复');
+ for(const [k,label] of [['raw','原色'],['enhanced','增强']]){
+ const a=node('a',$('links'),'下载'+label+' PNG');a.href=r[k];a.download='Paper-Scan-'+k+'.png'
+ }
+ figure('extra',r.overlay,'风险叠加');figure('extra',r.enhanced,'增强结果');
+ r.more.forEach(([label,url])=>figure('extra',url,label))
+ }catch{if(version===token)message('服务未响应，请检查网络或减小图片后重试。',true)}
+ finally{$('run').disabled=false}
+};
+draw()
+</script></html>
+
