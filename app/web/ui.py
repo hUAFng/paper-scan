@@ -11,9 +11,10 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 import cv2
-import gradio as gr
 import numpy as np
 import pandas as pd
+
+import gradio as gr
 
 from .backend import _mask_overlay, cleanup_expired_outputs, run_task
 from .evaluation_data import EVALUATION_DATA
