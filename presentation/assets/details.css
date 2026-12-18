@@ -35,4 +35,4 @@
 #inspect .zoom img{transform:scale(2.8);transform-origin:var(--point,50% 50%)}
 #inspect .zoom{cursor:zoom-out}
 #inspect [hidden]{display:none}
-[data-slide-id="validation"] .grid-6{row-gap:2vh;margin-top:0!important} [data-slide-id="pipeline"] .h-xl{flex-shrink:0}
+[data-slide-id="pipeline"] .h-xl{flex-shrink:0}

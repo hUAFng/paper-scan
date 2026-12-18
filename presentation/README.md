@@ -1,6 +1,6 @@
 # 纸面校正 · 答辩预览
 
-13 页，7 分 21 秒，逐页讲稿见 SCRIPT.md。请保留整个 presentation 文件夹。实拍图只供本机审阅，公开前逐张确认授权。
+12 页，6 分 53 秒，逐页讲稿见 SCRIPT.md。请保留整个 presentation 文件夹。实拍图只供本机审阅，公开前逐张确认授权。
 
 在此目录执行 `py -m http.server 8779 --bind 127.0.0.1`，打开 http://127.0.0.1:8779/ 。无需外网。直接双击时浏览器可能禁用模块，建议使用本地服务。
 
@@ -23,4 +23,4 @@
 ## 资源
 本地 motion 11.11.17 延用原稿，MIT 许可见 assets/motion-license.txt。Google Fonts 的 Noto Sans SC、Noto Serif SC 使用本稿字形子集，Playfair Display、Source Serif 4、IBM Plex Mono Regular 使用本地字体文件。原始来源为 github.com/google/fonts 的 ofl 同名字体目录，对应许可为 assets 下同名 txt。新增汉字可由系统字体回退。原稿未使用 Lucide 图标节点，删除联网脚本。
 
-公网演示只需打开第 12 页链接。断网时使用同页本机结果。demo1–3.png 来自 app/web/examples.py 的 CC0 样例，可供现场上传。其余实拍图不得当作公开样图。
+公网演示只需打开第 11 页链接。断网时使用同页本机结果。demo1–3.png 来自 app/web/examples.py 的 CC0 样例，可供现场上传。其余实拍图不得当作公开样图。
