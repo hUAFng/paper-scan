@@ -1,0 +1,7 @@
+2026-12-17 Windows in-app browser / manual observation log
+7861 six tabs, grayscale OK, color DETECTION_FAILED, traditional LOCAL_RISK, model OK
+7861 average median weighted, reference 2, weight 0.500 each on duplicated input, PNG downloaded
+7861 diagnostics link present, download timed out, separate session read not performed
+7873 synthetic joint LOCAL_RISK, width 375/564
+7874 isolated environment 375/564
+7875 isolated environment 375/375 after CSS fix

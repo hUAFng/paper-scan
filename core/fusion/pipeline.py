@@ -1,58 +1,139 @@
-"""多帧融合入口 —— V0 占位。
+"""Adaptive and geometric fusion, CONTRACT_VERSION 1.0."""
 
-真实实现在 M2 之后补：配准 → 几何一致性检查 → 质量评价 → 自适应权重 → 融合。
-参考帧坐标系固定，不把每帧各自拉伸成不同尺寸再融合（§5 末段）。
-"""
+from time import perf_counter
 
-from __future__ import annotations
+import numpy as np
 
 from ..contracts import (
     FusionResult,
-    check_image,
+    assert_fusion_result,
     check_images,
     check_mask,
+    failure,
     not_implemented,
 )
+from .alignment import features, register
+from .blending import blend
+from .weights import adaptive
 
 
-def fuse_documents(images, method="weighted", reference_index=0, valid_masks=None) -> FusionResult:
-    """把同一页的多帧照片融合成一张。签名与 PROJECT_PLAN §5 一致。
-
-    参数
-    ----
-    images          : 2–8 张 BGR uint8 H×W×3；同尺寸同通道
-    method          : "weighted" | 后续可扩展
-    reference_index : 参考帧下标，输出用它的坐标系
-    valid_masks     : 可选，与 images 等长的 H×W bool 列表
-
-    返回
-    ----
-    FusionResult。未实现时 success=False，message 以 NOT_IMPLEMENTED 开头。
-    """
-    frames = check_images(images, "images", min_count=2)
+def fuse_documents(
+    images, method="weighted", reference_index=0, valid_masks=None
+) -> FusionResult:
+    """Fuse 2–8 equal-size BGR uint8 frames in the selected input frame's coordinates."""
+    start = perf_counter()
+    frames = check_images(images, min_count=2)
     n = len(frames)
-    if not 0 <= reference_index < n:
-        raise ValueError(f"reference_index 必须在 [0, {n}) 内，收到 {reference_index}")
+    if n > 8:
+        raise ValueError("at most eight frames")
+    if (
+        isinstance(reference_index, bool)
+        or not isinstance(reference_index, (int, np.integer))
+        or not 0 <= reference_index < n
+    ):
+        raise ValueError("reference_index")
+    idx = int(reference_index)
+    ref = frames[idx]
+    hw = ref.shape[:2]
+    if any(a.shape != ref.shape for a in frames):
+        raise ValueError("inconsistent frame sizes")
+    masks = [np.ones(hw, bool)] * n if valid_masks is None else list(valid_masks)
+    if len(masks) != n:
+        raise ValueError("valid_masks count")
+    for m in masks:
+        check_mask(m, hw)
+    diag = {
+        "method": method,
+        "reference_index": idx,
+        "frames": n,
+        "frame_shape": list(ref.shape),
+        "has_valid_masks": valid_masks is not None,
+    }
+    if method not in ("average", "median", "weighted"):
+        return assert_fusion_result(
+            not_implemented(
+                method,
+                kind="fusion",
+                **{k: v for k, v in diag.items() if k != "method"},
+            )
+        )
+    rm = masks[idx]
 
-    first_hw = frames[0].shape[:2]
-    for i, img in enumerate(frames[1:], start=1):
-        if img.shape[:2] != first_hw:
-            raise ValueError(
-                f"images[{i}] 尺寸 {img.shape[:2]} 与 images[0] {first_hw} 不一致；"
-                "融合前必须先统一画幅（见 §5「不能各自拉伸后直接融合」）")
+    def elapsed():
+        return (perf_counter() - start) * 1000
 
-    if valid_masks is not None:
-        masks = list(valid_masks)
-        if len(masks) != n:
-            raise ValueError(f"valid_masks 有 {len(masks)} 个，与 images 的 {n} 张不一致")
-        for i, mask in enumerate(masks):
-            check_mask(mask, first_hw, f"valid_masks[{i}]")
+    def fail(reason):
+        return assert_fusion_result(
+            failure(reason, kind="fusion", diagnostics=diag, elapsed_ms=elapsed())
+        )
 
-    return not_implemented(
-        method,
-        kind="fusion",
-        reference_index=reference_index,
-        frames=n,
-        frame_shape=[first_hw[0], first_hw[1], frames[0].shape[2]],
-        has_valid_masks=valid_masks is not None,
+    if not rm.any():
+        return fail("empty reference mask")
+    rf = features(ref, rm)
+    ref_ms = elapsed()
+    aligned, flags, ids, stats = [], [], [], []
+    diag.update(
+        registration=stats,
+        unreliable_mask="no geometric source only",
+        weight_maps="linear" if method == "average" else "participation only",
+    )
+    for i, (a, m) in enumerate(zip(frames, masks)):
+        if i == idx:
+            img, mask = ref.copy(), rm.copy()
+            img[~mask] = 0
+            info = {
+                "reason": "reference",
+                "accepted": True,
+                "features": len(rf[0]),
+                "H": np.eye(3).tolist(),
+                "coverage": 1.0,
+                "ms": ref_ms,
+            }
+        else:
+            img, mask, info = register(a, m, ref, rm, rf)
+        stats.append(dict(index=i, **info))
+        if img is not None:
+            aligned.append(img)
+            flags.append(mask)
+            ids.append(i)
+    if len(ids) < 2:
+        return fail("fewer than two reliable frames")
+    t = perf_counter()
+    if method == "weighted":
+        image, valid, weights, bad, extra = adaptive(aligned, flags, ids.index(idx))
+        diag.update(extra)
+    else:
+        image, valid, weights = blend(aligned, flags, method)
+        bad = ~valid
+    diag["blend_ms"] = (perf_counter() - t) * 1000
+    if ids != [i for i, r in enumerate(stats) if r["accepted"]] or len(ids) != len(
+        weights
+    ):
+        raise ValueError("frame mapping")
+    total = np.zeros(hw, np.float32)
+    for w, m in zip(weights, flags):
+        if (
+            w.shape != hw
+            or w.dtype != np.float32
+            or not np.isfinite(w).all()
+            or (w < 0).any()
+            or w[~m].any()
+        ):
+            raise ValueError("invalid weight map")
+        total += w
+    if not np.allclose(total, valid):
+        raise ValueError("weight normalization")
+    return assert_fusion_result(
+        FusionResult(
+            image=image,
+            valid_mask=valid,
+            unreliable_mask=bad,
+            aligned_images=aligned,
+            weight_maps=weights,
+            frame_indices=ids,
+            success=True,
+            message="ok",
+            elapsed_ms=elapsed(),
+            diagnostics=diag,
+        )
     )

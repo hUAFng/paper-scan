@@ -7,7 +7,8 @@
 
 | 路径 | 归属 | 说明 |
 |---|---|---|
-| `core/quad.py`、`core/scan.py`、`core/const.py`、`app/` | A | 找边、校正、增强、入口；B 只读不改 |
+| `core/quad.py`、`core/scan.py`、`core/const.py`、`app/__init__.py`、`app/cli.py`、`app/viewer.py` | A | 找边、校正、增强、原有入口；B 只读不改 |
+| `app/web/` | B | 六页 Gradio 网页 UI、后端适配、合成示例、评估数据及网页入口 |
 | `core/contracts.py` | 共同 | 改它 = 改接口，必须先商量并升 `CONTRACT_VERSION` |
 | `core/dewarp/`、`evaluation/` | A | 曲面展平与其评测 |
 | `core/fusion/` | B | 多帧配准、质量评价、融合 |
@@ -28,6 +29,7 @@ pip install -e ".[eval]"         # 画曲线、写 notebook 时再加
 
 py -m core.quad --self-check     # 找边评测自检：四张真值必须全 IoU=1.0000
 py -m app.cli data/raw/1_shadow.jpg --no-gui   # 单张跑通
+py -m app.web                                # 六页 Gradio 网页
 py -m pytest                     # 全部测试
 py -m pytest tests/test_contracts.py -q        # 只跑契约测试
 py -m experiments.baseline.run_baseline        # 六图基线：重写 experiments/baseline/result.{json,md}

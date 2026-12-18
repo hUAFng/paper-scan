@@ -30,6 +30,7 @@
 | `app/__init__.py` | 产品层、`scan_one()`、MD5、结果保存 | 保留兼容性 |
 | `app/cli.py` | CLI 入口 | 保留原命令及退出状态 |
 | `app/viewer.py` | PySide6 桌面界面 | 保留，网页另建入口 |
+| `app/web/` | 六页 Gradio 网页正式源码 | 成员 B 维护；本机通过 `python -m app.web` 启动 |
 | `data/raw/` | 六张原始样图 | 保持不变，作为基准数据 |
 | `pyproject.toml` | 项目与依赖管理 | 延续此方式，不重复建立依赖体系 |
 | `README.md`、`.gitignore` | 使用说明、忽略规则 | 增量补充 |
@@ -132,7 +133,14 @@ paper-scan/
 │   ├── cli.py               # 原有
 │   ├── viewer.py            # 原有
 │   ├── integrated.py        # 联合流水线，共同确认
-│   └── web.py               # 网页入口，B 主负责
+│   └── web/
+│       ├── __init__.py
+│       ├── __main__.py      # python -m app.web
+│       ├── ui.py            # 六页 Gradio 页面与本机 main()
+│       ├── backend.py       # 上传适配、实际算法调用及结果处理
+│       ├── examples.py      # 合成示例
+│       ├── evaluation_data.py
+│       └── space_entry.py   # 合成示例部署入口
 ├── core/
 │   ├── const.py             # 原有
 │   ├── quad.py              # 原有，A 维护
@@ -432,7 +440,7 @@ python -m core.quad --self-check
 
 ## 11. 网页集成与在线部署
 
-建议优先 Python + OpenCV + PyTorch（展平模型）+ Gradio；采用 [Hugging Face Spaces](https://huggingface.co/docs/hub/spaces-overview) 或其他经双方确认的 Python 托管平台提供真实体验网址。GitHub 用于源码协作，GitHub Pages 不能直接运行 Python 后端；不强制转换全部算法为 JavaScript。若后续确定纯浏览器推理可行，再考虑静态托管。
+网页正式源码位于 `app/web/`，由成员 B 维护。实验阶段材料及 M8/M9/M9.1 记录保留在 `experiments/fusion/`。GitHub 的 `feature/web` 保存正式源码；魔搭等托管平台的部署包生成、上传和发布属于独立发布流程，不等同于把源码目录上传到平台。M9/M9.1 的 FastAPI + HTML 候选及已发布包继续按原实验路径留档。GitHub Pages 不能直接运行 Python 后端；不强制转换全部算法为 JavaScript。
 
 | 网页功能 | 验收内容 |
 |---|---|
