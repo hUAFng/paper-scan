@@ -6,8 +6,8 @@ from pathlib import Path
 import cv2
 import psutil
 
-from experiments.fusion.m8_web.examples import examples
-from experiments.fusion.m8_web.web_backend import run_task
+from app.web.backend import run_task
+from app.web.examples import examples
 
 if __name__ == "__main__":
     cv2.setNumThreads(1)

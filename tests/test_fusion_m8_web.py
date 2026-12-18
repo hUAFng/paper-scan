@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from experiments.fusion.m8_web import web_backend
-from experiments.fusion.m8_web.web_app import (
+from app.web import backend as web_backend
+from app.web.ui import (
     build_app,
     clear_dewarp_page,
     clear_fusion_page,
@@ -214,7 +214,7 @@ def test_web_app_builds_six_pages_and_all_heavy_callbacks_share_concurrency():
 def test_app_has_no_explicit_shared_private_path_allowlist():
     import inspect
 
-    from experiments.fusion.m8_web import web_app
+    from app.web import ui as web_app
 
     source = inspect.getsource(web_app)
     assert "allowed_paths=" not in source
@@ -222,7 +222,7 @@ def test_app_has_no_explicit_shared_private_path_allowlist():
 
 
 def test_joint_parameters_and_report_sources(monkeypatch):
-    from experiments.fusion.m8_web import web_app
+    from app.web import ui as web_app
 
     monkeypatch.setattr(web_app, "render", lambda files, **kwargs: kwargs)
     args = web_app.joint_callback([], "weighted","model","AB",2,800,1,0,0,False,"原色恢复","不执行",True,True,True,.45)
@@ -238,7 +238,7 @@ def test_ocr_source(monkeypatch, tmp_path, setting):
     import sys
     from types import SimpleNamespace
 
-    from experiments.fusion.m8_web.examples import examples
+    from app.web.examples import examples
 
     seen = []
     def recognize(image):

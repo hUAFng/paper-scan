@@ -1,4 +1,4 @@
-"""Build via a disposable copy of the M8.1 packager without writing its runs/."""
+"""Rebuild the frozen M9 Space from its original M8.1 source allowlist."""
 
 import hashlib
 import subprocess
@@ -29,14 +29,8 @@ def build(target):
             files = {
                 name: old.read(name)
                 for name in old.namelist()
-                if name
-                not in (
-                    "app/__init__.py",
-                    "packages.txt",
-                    "README.md",
-                    "requirements.txt",
-                    "app.py",
-                )
+                if name.endswith(".py")
+                and name.startswith(("core/", "experiments/fusion/m8_web/"))
             }
     files["app.py"] = (HERE / "studio.py").read_bytes()
     files["README.md"] = (HERE / "README.studio.md").read_bytes()
