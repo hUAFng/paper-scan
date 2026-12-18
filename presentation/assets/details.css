@@ -1,0 +1,38 @@
+@font-face{font-family:"Noto Serif SC";src:url(notoserifsc.woff2);font-weight:200 900}
+@font-face{font-family:"Noto Sans SC";src:url(notosanssc.woff2);font-weight:100 900}
+@font-face{font-family:"IBM Plex Mono";src:url(ibmplexmono.ttf)}
+@font-face{font-family:"Source Serif 4";src:url(sourceserif4.ttf);font-weight:200 900}
+@font-face{font-family:"Playfair Display";src:url(playfairdisplay.ttf);font-weight:400 900}
+.strip{display:flex;gap:1.4vw;margin:2vh 0;height:34vh}
+.strip figure,.compare figure{height:100%}
+.compare{margin:2vh 0}
+.compare figure{height:39vh}
+.compare p,.evidence p{margin-top:1.4vh}
+.evidence{margin-top:4vh;align-items:center}
+.evidence .strip{height:26vh;margin:0}
+[data-slide-id=demo] .strip{height:38vh}
+.entry{color:inherit;text-align:center;font:1.25vw/2 var(--mono)}
+.entry img{width:38vh}
+.evidence table{width:100%;border-collapse:collapse;text-align:right;font:1.55vw/1.55 var(--mono)}
+.evidence :is(th,td){padding:.9vh 0;border-bottom:1px solid rgba(var(--ink-rgb),.22)}
+.evidence tr>:first-child{text-align:left;font-family:var(--sans-zh)}
+.bars{display:grid;grid-template-columns:5em 1fr 5em;align-items:center;gap:2.2vh 1vw;margin:2vh 0;font:1.45vw/1.45 var(--mono)}
+.bars i{height:1.5vh;background:var(--ink);opacity:.42}
+.bars i:last-of-type{opacity:1}
+#deck figure{cursor:zoom-in}
+#overview [data-anim]{opacity:1!important;transform:none!important}
+#inspect{width:94vw;height:94vh;background:var(--paper);color:var(--ink);border:0;margin:auto;padding:2vh;overflow:hidden}
+#inspect::backdrop{background:rgba(var(--ink-rgb),.72)}
+#inspect nav{display:flex;gap:.4vw;justify-content:center;align-items:center;height:8vh}
+#inspect button{background:none;border:1px solid currentColor;color:inherit;padding:.4em .6em;cursor:pointer;font:1.05vw var(--sans-zh)}
+#inspect button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#inspect article{position:relative;height:80vh;overflow:hidden;cursor:zoom-in;touch-action:none}
+#inspect img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#inspect .top{background:var(--paper);clip-path:inset(0 0 0 var(--pos))}
+#inspect input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize}
+#inspect em{position:absolute;left:var(--pos);height:100%;border-left:3px solid var(--ink);pointer-events:none}
+#inspect .risk{mix-blend-mode:screen;opacity:.85;filter:sepia(1) saturate(30) hue-rotate(320deg)}
+#inspect .zoom img{transform:scale(2.8);transform-origin:var(--point,50% 50%)}
+#inspect .zoom{cursor:zoom-out}
+#inspect [hidden]{display:none}
+[data-slide-id="validation"] .grid-6{row-gap:2vh;margin-top:0!important} [data-slide-id="pipeline"] .h-xl{flex-shrink:0}

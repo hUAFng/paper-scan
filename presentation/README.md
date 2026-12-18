@@ -1,17 +1,10 @@
-# 纸面校正 · Paper Scan — 网页 PPT
+# 纸面校正 · 答辩预览
 
-10 页横向翻页演示，电子杂志 × 电子墨水风格（indigo-porcelain 主题），内嵌 7.2 分钟讲稿。
+13 页，7 分 21 秒，逐页讲稿见 SCRIPT.md。请保留整个 presentation 文件夹。实拍图只供本机审阅，公开前逐张确认授权。
 
-## 打开
+在此目录执行 `py -m http.server 8779 --bind 127.0.0.1`，打开 http://127.0.0.1:8779/ 。无需外网。直接双击时浏览器可能禁用模块，建议使用本地服务。
 
-推荐在 `presentation/` 目录起本地服务（保证本地动画库与字体正常加载）：
-
-```bash
-python -m http.server 8765 --bind 127.0.0.1
-# 浏览器打开 http://127.0.0.1:8765/
-```
-
-也可以直接双击 `index.html`；此时浏览器会拦截本地 ES module，动画库回退到 CDN、字体从 Google Fonts 加载，需要联网。
+点击图卡打开检查窗，点击图片放大，移动鼠标选择观察位置。第 4 页拖动分割线，第 5、9 页切换方法，第 7 页切换不确定区。Esc 先关闭图片，再按打开总览。现场用普通放映窗口操作图卡，双屏模式同步页码，图卡操作请在观众窗口进行。
 
 ## 操作
 
@@ -26,23 +19,8 @@ python -m http.server 8765 --bind 127.0.0.1
 
 演讲者视图内：`?` 看快捷键，`A` 自动翻页，`R` 排练，`L` 激光笔，`C` 圈选，`X` 清除，`B`/`W`/`F` 观众屏黑屏/白屏/冻结。
 
-## 文件
 
-- `index.html`：完整单文件演示（内嵌 CSS / JS / 讲稿 / 8 张项目图片）
-- `assets/motion.min.js`：本地动画库（来自 guizang-ppt-skill）
+## 资源
+本地 motion 11.11.17 延用原稿，MIT 许可见 assets/motion-license.txt。Google Fonts 的 Noto Sans SC、Noto Serif SC 使用本稿字形子集，Playfair Display、Source Serif 4、IBM Plex Mono Regular 使用本地字体文件。原始来源为 github.com/google/fonts 的 ofl 同名字体目录，对应许可为 assets 下同名 txt。新增汉字可由系统字体回退。原稿未使用 Lucide 图标节点，删除联网脚本。
 
-## 内容口径
-
-- 391 项 pytest、4/4 IoU、6/6 真实图两路展平成功、12 个联合组合（4 OK / 8 LOCAL_RISK）、六页 Web、31 例 777 个文件。
-- 合成真值直线度误差：输入 0.0059 → 传统 0.00027 / UVDoc 0.0034（来自 `runs/final-merge-20261218/experiments/dewarp/result_compare.md`）。
-- 真实双帧不确定像素 64.6%，状态 `LOCAL_RISK`（来自融合验收结果）。
-- 公网入口：魔搭创空间 `huiguo/Paper-Scan`。
-
-## 校验（修改后重跑）
-
-使用 guizang-ppt-skill 自带的脚本，把 `<skill-dir>` 换成本机技能目录：
-
-```bash
-node "<skill-dir>/scripts/validate-presenter-mode.mjs" index.html --target-minutes 8
-node "<skill-dir>/scripts/check-presenter-runtime-sync.mjs" index.html
-```
+公网演示只需打开第 12 页链接。断网时使用同页本机结果。demo1–3.png 来自 app/web/examples.py 的 CC0 样例，可供现场上传。其余实拍图不得当作公开样图。
